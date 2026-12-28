@@ -5,6 +5,7 @@ import { Icon3DBadge } from './Icon3D';
 import { PWAInstallButton } from './PWAInstallButton';
 import { DAILY_LIMIT_PRESETS } from '../utils/speedInsights';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { isNativeAndroid } from '../services/androidBridge';
 
 interface SettingsPanelProps {
   settings: AppSettings;
@@ -35,6 +36,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { isInstallable, isInstalled, isIOS } = usePWAInstall();
+  const nativeAndroid = isNativeAndroid();
   return (
     <div className="settings-grid">
       <div className="settings-col">
@@ -284,12 +286,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div className="setting-meta">
               <div className="setting-title">Install App</div>
               <div className="setting-desc">
-                {isInstalled
-                  ? 'Running as an installed standalone app'
-                  : 'Launch offline from Samsung F62 or Windows desktop'}
+                {nativeAndroid
+                  ? 'Running natively inside NetSpeed Meter Android APK'
+                  : isInstalled
+                    ? 'Running as an installed standalone app'
+                    : 'Launch offline from Samsung F62 or Windows desktop'}
               </div>
             </div>
-            {isInstallable || isIOS ? (
+            {nativeAndroid ? (
+              <span className="card-subtitle">Android APK</span>
+            ) : isInstallable || isIOS ? (
               <PWAInstallButton variant="secondary" onInstalled={onInstalled} />
             ) : (
               <span className="card-subtitle">

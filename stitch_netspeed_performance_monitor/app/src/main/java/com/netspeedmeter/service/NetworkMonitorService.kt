@@ -6,15 +6,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.net.TrafficStats
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -27,9 +30,17 @@ import com.netspeedmeter.receiver.BootReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -39,76 +50,129 @@ import kotlin.math.roundToInt
  */
 class NetworkMonitorService : Service() {
 
-    private val serviceScope = CoroutineScope(Dispatchers.Default)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var monitoringJob: Job? = null
+    private val dbSaveMutex = Mutex()
 
     private var previousRxBytes = 0L
     private var previousTxBytes = 0L
     private var previousTime = 0L
 
     private val speedBuffer = ArrayDeque<SpeedData>(BUFFER_SIZE)
-    
+
     // Performance optimization variables
     private var lowPowerMode = false
+    @Volatile
     private var screenOffMode = false
+    @Volatile
+    private var dataSaverEnabled = false
+    @Volatile
+    private var unitPreference = "kbps"
     private var adaptiveInterval = 1000L // Start with 1 second
     private var consecutiveLowActivity = 0
     private var consecutiveRealUploadSamples = 0
+    @Volatile
+    private var lastMeasuredPingMs = 0
+    private var lastPingAttemptAtMs = 0L
+    private var currentUsageDate = ""
+    private var cachedDbUsageDate = ""
+    private var cachedDbTotalMb = 0.0
+    private var lastDbSnapshotAtMs = 0L
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffMode = true
+                Intent.ACTION_SCREEN_ON -> screenOffMode = false
+            }
+        }
+    }
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "unit_preference" || key == "data_saver") {
+            reloadPreferences()
+        }
+    }
 
     companion object {
         const val NOTIFICATION_CHANNEL_ID = "network_monitor_channel"
         const val NOTIFICATION_ID = 101
         const val BUFFER_SIZE = 5
         private const val TAG = "NetSpeedMeter:Service"
+        private const val PING_INTERVAL_MS = 10_000L
+        private const val PING_TIMEOUT_MS = 1_500
 
         // LiveData for UI observation
         val speedLiveData = MutableLiveData<SpeedData>()
-        
+
         // Accumulated usage for the current session (since service started)
-        @JvmStatic var sessionMobileBytes = 0L
-        @JvmStatic var sessionWifiBytes = 0L
-        
+        @Volatile @JvmStatic var sessionMobileBytes = 0L
+        @Volatile @JvmStatic var sessionWifiBytes = 0L
+
         // Last saved to DB
-        @JvmStatic var lastSavedMobileBytes = 0L
-        @JvmStatic var lastSavedWifiBytes = 0L
+        @Volatile @JvmStatic var lastSavedMobileBytes = 0L
+        @Volatile @JvmStatic var lastSavedWifiBytes = 0L
     }
 
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "onCreate: service starting")
         createNotificationChannel()
-        
-        // Load initial unit preference
-        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        unitPreference = prefs.getString("unitPreference", "kbps") ?: "kbps"
+
+        reloadPreferences()
+        getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(prefListener)
+
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        screenOffMode = powerManager?.let { !it.isInteractive } ?: false
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenReceiver, filter)
+        }
 
         Log.d(TAG, "onCreate: calling startForeground")
         val initialNotification = createNotification("NetSpeed Meter", "Starting monitor...", 0.0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    initialNotification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, initialNotification)
-            }
+            startForeground(
+                NOTIFICATION_ID,
+                initialNotification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
         } else {
             startForeground(NOTIFICATION_ID, initialNotification)
         }
-        
+
+        ensureOverlayRunningIfEnabled()
+
         Log.d(TAG, "onCreate: startForeground done, starting monitoring")
         startMonitoring()
         Log.d(TAG, "onCreate: service started successfully")
     }
 
-    private var unitPreference = "kbps"
+    private fun reloadPreferences() {
+        unitPreference = SettingsManager.getUnitPreference(this)
+        dataSaverEnabled = SettingsManager.isDataSaverEnabled(this)
+    }
+
+    private fun ensureOverlayRunningIfEnabled() {
+        if (!OverlayService.isEnabled(this)) return
+        val hasOverlayPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        if (!hasOverlayPermission) return
+        try {
+            startService(Intent(this, OverlayService::class.java))
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "OverlayService could not start from background state", e)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Refresh settings if needed
-        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        unitPreference = prefs.getString("unitPreference", "kbps") ?: "kbps"
+        reloadPreferences()
+        ensureOverlayRunningIfEnabled()
         if (monitoringJob?.isActive != true) {
             startMonitoring()
         }
@@ -118,23 +182,39 @@ class NetworkMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startMonitoring() {
+        monitoringJob?.cancel()
         monitoringJob = serviceScope.launch {
-            previousRxBytes = TrafficStats.getTotalRxBytes()
-            previousTxBytes = TrafficStats.getTotalTxBytes()
+            previousRxBytes = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+            previousTxBytes = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
             previousTime = SystemClock.elapsedRealtime()
+            currentUsageDate = DataUsageTracker.todayKey()
 
             while (isActive) {
                 val interval = calculateAdaptiveInterval()
                 delay(interval)
 
-                val currentRxBytes = TrafficStats.getTotalRxBytes()
-                val currentTxBytes = TrafficStats.getTotalTxBytes()
+                val todayKey = DataUsageTracker.todayKey()
+                if (todayKey != currentUsageDate) {
+                    flushPendingUsage()
+                    sessionMobileBytes = 0L
+                    sessionWifiBytes = 0L
+                    lastSavedMobileBytes = 0L
+                    lastSavedWifiBytes = 0L
+                    currentUsageDate = todayKey
+                    cachedDbUsageDate = ""
+                    cachedDbTotalMb = 0.0
+                }
+
+                val rawRxBytes = TrafficStats.getTotalRxBytes()
+                val rawTxBytes = TrafficStats.getTotalTxBytes()
+                val currentRxBytes = if (rawRxBytes == TrafficStats.UNSUPPORTED.toLong() || rawRxBytes < 0L) previousRxBytes else rawRxBytes
+                val currentTxBytes = if (rawTxBytes == TrafficStats.UNSUPPORTED.toLong() || rawTxBytes < 0L) previousTxBytes else rawTxBytes
                 val currentTime = SystemClock.elapsedRealtime()
 
                 val timeDelta = (currentTime - previousTime).coerceAtLeast(1L)
-                val downloadBytesDelta = currentRxBytes - previousRxBytes
-                val uploadBytesDelta = currentTxBytes - previousTxBytes
-                
+                val downloadBytesDelta = (currentRxBytes - previousRxBytes).coerceAtLeast(0L)
+                val uploadBytesDelta = (currentTxBytes - previousTxBytes).coerceAtLeast(0L)
+
                 val downloadBps = downloadBytesDelta * 1000.0 / timeDelta
                 val uploadBps = uploadBytesDelta * 1000.0 / timeDelta
 
@@ -142,16 +222,14 @@ class NetworkMonitorService : Service() {
                 val uploadKbps = uploadBps / 1024.0
                 val displayUploadKbps = filterAckOnlyUpload(downloadKbps, uploadKbps)
 
-                val ping = calculatePing()
+                maybeRefreshPing()
+                val ping = lastMeasuredPingMs
 
-                // Unit logic: if preference is "auto", switch. If fixed, use fixed.
-                // For now, let's follow user request: "kbps pe auto setup kro"
-                // We'll treat "kbps" as a fixed unit if selected, or auto-switch if preferred.
                 val finalUnit: String
                 val displayDownload: Double
                 val displayUpload: Double
 
-                when (unitPreference.lowercase()) {
+                when (unitPreference.lowercase(Locale.US)) {
                     "mbps" -> {
                         finalUnit = "Mbps"
                         displayDownload = downloadKbps / 1024.0
@@ -178,15 +256,11 @@ class NetworkMonitorService : Service() {
                     sessionWifiBytes += totalBytesDelta
                 }
 
-                // Periodically save to DB (e.g. every 500KB or 10 seconds, but here we do it every 500KB for efficiency)
-                val uncommittedMobile = sessionMobileBytes - lastSavedMobileBytes
-                val uncommittedWifi = sessionWifiBytes - lastSavedWifiBytes
-                if (uncommittedMobile + uncommittedWifi > 500 * 1024) {
-                    serviceScope.launch {
-                        DataUsageTracker.incrementUsage(this@NetworkMonitorService, uncommittedMobile, uncommittedWifi)
-                        lastSavedMobileBytes = sessionMobileBytes
-                        lastSavedWifiBytes = sessionWifiBytes
-                    }
+                // Periodically save to DB safely without dropping bytes arrived mid-write
+                val uncommittedMobile = (sessionMobileBytes - lastSavedMobileBytes).coerceAtLeast(0L)
+                val uncommittedWifi = (sessionWifiBytes - lastSavedWifiBytes).coerceAtLeast(0L)
+                if (uncommittedMobile + uncommittedWifi >= 500 * 1024) {
+                    flushPendingUsage()
                 }
 
                 val speedData = SpeedData(
@@ -201,7 +275,7 @@ class NetworkMonitorService : Service() {
                     speedBuffer.removeFirst()
                 }
                 val averaged = averageSpeedData()
-                
+
                 updateAdaptiveInterval(downloadBytesDelta, uploadBytesDelta)
                 speedLiveData.postValue(averaged)
 
@@ -215,41 +289,77 @@ class NetworkMonitorService : Service() {
         }
     }
 
-    private fun updateNotification(speed: SpeedData) {
+    private suspend fun flushPendingUsage() {
+        dbSaveMutex.withLock {
+            val deltaMobile = (sessionMobileBytes - lastSavedMobileBytes).coerceAtLeast(0L)
+            val deltaWifi = (sessionWifiBytes - lastSavedWifiBytes).coerceAtLeast(0L)
+            if (deltaMobile == 0L && deltaWifi == 0L) return@withLock
+
+            DataUsageTracker.incrementUsage(this@NetworkMonitorService, deltaMobile, deltaWifi)
+            lastSavedMobileBytes += deltaMobile
+            lastSavedWifiBytes += deltaWifi
+            lastDbSnapshotAtMs = 0L // refresh cached snapshot
+        }
+    }
+
+    private fun maybeRefreshPing() {
+        if (screenOffMode || dataSaverEnabled) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPingAttemptAtMs < PING_INTERVAL_MS) return
+        lastPingAttemptAtMs = now
+
+        serviceScope.launch(Dispatchers.IO) {
+            lastMeasuredPingMs = measureLightweightPingMs()
+        }
+    }
+
+    private fun measureLightweightPingMs(): Int {
+        return try {
+            val start = System.nanoTime()
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress("1.1.1.1", 443), PING_TIMEOUT_MS)
+            }
+            ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private suspend fun updateNotification(speed: SpeedData) {
         val downloadKbps = speedToKbps(speed.downloadSpeed, speed.unit)
         val uploadKbps = speedToKbps(speed.uploadSpeed, speed.unit)
         val totalKbps = downloadKbps + uploadKbps
-        
+
         val (downVal, downUnit) = formatSpeedForDisplay(downloadKbps)
         val (upVal, upUnit) = formatSpeedForDisplay(uploadKbps)
-        val (totalVal, totalUnit) = formatSpeedForDisplay(totalKbps)
-        
+
         val downloadStr = "$downVal$downUnit"
         val uploadStr = "$upVal$upUnit"
-        val totalStr = "$totalVal$totalUnit"
-        
-        // Fetch today's data usage
-        // We now fetch this from the database for accuracy, but since DB call is async,
-        // we can launch it and update notification later, or we can just fetch the latest DB snapshot + uncommitted.
-        // For simplicity, we just calculate it directly:
-        serviceScope.launch {
-            try {
-                val usage = DataUsageTracker.getTodayUsage(this@NetworkMonitorService)
-                // Add uncommitted bytes to what's in DB (derive total from mobile+wifi for consistency)
-                val uncommittedMobileMB = (sessionMobileBytes - lastSavedMobileBytes) / (1024.0 * 1024.0)
-                val uncommittedWifiMB = (sessionWifiBytes - lastSavedWifiBytes) / (1024.0 * 1024.0)
-                val currentTotalMB = usage.mobileData + usage.wifiData + uncommittedMobileMB + uncommittedWifiMB
-                
-                val dataUsageStr = formatDataUsage(currentTotalMB)
-                
-                val contentTitle = "DL: $downloadStr  |  UL: $uploadStr"
-                val contentText = if (dataUsageStr.isNotEmpty()) "Today: $dataUsageStr" else "Monitoring..."
-                
-                val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                notificationManager.notify(NOTIFICATION_ID, createNotification(contentTitle, contentText, totalKbps))
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to get data usage for notification", e)
+
+        try {
+            val now = SystemClock.elapsedRealtime()
+            val today = DataUsageTracker.todayKey()
+            if (cachedDbUsageDate != today || now - lastDbSnapshotAtMs >= 15_000L) {
+                val usage = withContext(Dispatchers.IO) {
+                    DataUsageTracker.getTodayUsage(this@NetworkMonitorService)
+                }
+                cachedDbTotalMb = usage.mobileData + usage.wifiData
+                cachedDbUsageDate = today
+                lastDbSnapshotAtMs = now
             }
+
+            val uncommittedMobileMB = (sessionMobileBytes - lastSavedMobileBytes).coerceAtLeast(0L) / (1024.0 * 1024.0)
+            val uncommittedWifiMB = (sessionWifiBytes - lastSavedWifiBytes).coerceAtLeast(0L) / (1024.0 * 1024.0)
+            val currentTotalMB = cachedDbTotalMb + uncommittedMobileMB + uncommittedWifiMB
+
+            val dataUsageStr = formatDataUsage(currentTotalMB)
+            val contentTitle = "DL: $downloadStr  |  UL: $uploadStr"
+            val contentText = if (dataUsageStr.isNotEmpty()) "Today: $dataUsageStr" else "Monitoring..."
+
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.notify(NOTIFICATION_ID, createNotification(contentTitle, contentText, totalKbps))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update notification", e)
         }
     }
 
@@ -319,26 +429,6 @@ class NetworkMonitorService : Service() {
         )
     }
 
-    private fun calculatePing(): Int {
-        return (10..100).random()
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                "Network Monitor",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Monitors network speed in real-time"
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
     private fun createNotification(contentTitle: String, contentText: String, totalKbps: Double): Notification {
         val pendingIntent = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -347,13 +437,11 @@ class NetworkMonitorService : Service() {
 
         // Create a bitmap for the small icon to show the actual speed with unit
         val (speedVal, speedUnit) = formatSpeedForDisplay(totalKbps)
-        
         val bitmap = createSpeedBitmap(speedVal, speedUnit)
         val icon = IconCompat.createWithBitmap(bitmap)
 
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_speed) // Fallback
-            .setSmallIcon(icon) // Actual speed icon
+            .setSmallIcon(icon)
             .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setOngoing(true)
@@ -420,8 +508,31 @@ class NetworkMonitorService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Network Monitor",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Monitors network speed in real-time"
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
     override fun onDestroy() {
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: IllegalArgumentException) {
+        }
+        getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(prefListener)
         monitoringJob?.cancel()
+        serviceScope.cancel()
         scheduleSelfRestart()
         super.onDestroy()
     }
@@ -463,11 +574,11 @@ class NetworkMonitorService : Service() {
         // Base interval
         var interval = adaptiveInterval
         
-        // Adjust based on power state
-        if (lowPowerMode) {
-            interval = 5000L // 5 seconds in battery saver
+        // Adjust based on power state and data saver preference
+        if (dataSaverEnabled || lowPowerMode) {
+            interval = max(interval, 5000L) // At least 5 seconds in data saver / battery saver
         } else if (screenOffMode) {
-            interval = 3000L // 3 seconds when screen is off
+            interval = max(interval, 3000L) // At least 3 seconds when screen is off
         }
         
         // Ensure interval is within bounds (500ms to 10 seconds)
@@ -509,6 +620,11 @@ data class SpeedData(
     val unit: String = "KBPS"
 ) {
     fun toJson(): String {
-        return """{"downloadSpeed":$downloadSpeed,"uploadSpeed":$uploadSpeed,"ping":$ping,"unit":"$unit"}"""
+        return org.json.JSONObject().apply {
+            put("downloadSpeed", downloadSpeed)
+            put("uploadSpeed", uploadSpeed)
+            put("ping", ping)
+            put("unit", unit)
+        }.toString()
     }
 }

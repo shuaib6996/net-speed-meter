@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -24,37 +25,46 @@ import java.util.Locale
 object DataUsageTracker {
 
     private const val BYTES_TO_MB = 1.0 / (1024 * 1024)
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    private val hourFormat = SimpleDateFormat("yyyy-MM-dd HH", Locale.getDefault())
-    private val monthFormat = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+    private val dateFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
+    private val hourFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue() = SimpleDateFormat("yyyy-MM-dd HH", Locale.US)
+    }
+    private val monthFormatLocal = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue() = SimpleDateFormat("yyyy-MM", Locale.US)
+    }
+
+    fun todayKey(): String = dateFormatLocal.get()!!.format(Date())
+
+    private fun currentMonthKey(): String = monthFormatLocal.get()!!.format(Date())
 
     data class DataUsage(
         val mobileData: Double, // MB
         val wifiData: Double,   // MB
         val totalData: Double,  // MB
-        val date: String = dateFormat.format(Date())
+        val date: String = todayKey()
     ) {
         fun toJson(): String {
-            return """{"mobileData":$mobileData,"wifiData":$wifiData,"totalData":$totalData,"date":"$date"}"""
+            return JSONObject().apply {
+                put("mobileData", mobileData)
+                put("wifiData", wifiData)
+                put("totalData", totalData)
+                put("date", date)
+            }.toString()
         }
     }
 
     /**
-     * Get today's usage from database.
+     * Get today's usage from database without mutating rows on read.
      */
     suspend fun getTodayUsage(context: Context): DataUsage = withContext(Dispatchers.IO) {
-        val today = dateFormat.format(Date())
+        val today = todayKey()
         val dao = AppDatabase.getInstance(context).appDao()
-        
-        // Always read from DB
-        var entity = dao.getDataUsageHistory(1).first().firstOrNull { it.date == today }
-        if (entity == null) {
-            entity = DataUsageEntity(date = today, mobileData = 0L, wifiData = 0L, totalData = 0L)
-            dao.insertDataUsage(entity)
-        }
-        
-        val mobileMb = entity.mobileData * BYTES_TO_MB
-        val wifiMb = entity.wifiData * BYTES_TO_MB
+
+        val entity = dao.getDataUsage(today)
+        val mobileMb = (entity?.mobileData ?: 0L) * BYTES_TO_MB
+        val wifiMb = (entity?.wifiData ?: 0L) * BYTES_TO_MB
         DataUsage(
             mobileData = mobileMb,
             wifiData = wifiMb,
@@ -81,7 +91,7 @@ object DataUsageTracker {
         withContext(Dispatchers.IO) {
             if (addedMobile == 0L && addedWifi == 0L) return@withContext
             
-            val today = dateFormat.format(Date())
+            val today = todayKey()
             val dao = AppDatabase.getInstance(context).appDao()
             
             // 1. Ensure row exists (Ignore if already there)
@@ -100,10 +110,11 @@ object DataUsageTracker {
         val hourlyList = mutableListOf<DataUsage>()
         val calendar = Calendar.getInstance()
         calendar.time = Date()
+        val hourFmt = hourFormatLocal.get()!!
 
         for (hour in 0..23) {
             calendar.set(Calendar.HOUR_OF_DAY, hour)
-            val hourKey = hourFormat.format(calendar.time)
+            val hourKey = hourFmt.format(calendar.time)
             val hourlyMobile = daily.mobileData / 24
             val hourlyWifi = daily.wifiData / 24
             hourlyList.add(
@@ -122,7 +133,7 @@ object DataUsageTracker {
      * Get monthly aggregation for the current month.
      */
     suspend fun getMonthlyUsage(context: Context): DataUsage = withContext(Dispatchers.IO) {
-        val month = monthFormat.format(Date())
+        val month = currentMonthKey()
         val dao = AppDatabase.getInstance(context).appDao()
         val history = dao.getDataUsageHistory(31).first()
 

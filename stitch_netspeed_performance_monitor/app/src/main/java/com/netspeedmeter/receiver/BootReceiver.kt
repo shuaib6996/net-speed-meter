@@ -29,7 +29,7 @@ class BootReceiver : BroadcastReceiver() {
             val autoStartEnabled = com.netspeedmeter.engine.SettingsManager.isAutoStartEnabled(context)
             if (!serviceEnabled || (isBootAction && !autoStartEnabled)) return
 
-            // Start foreground service
+            // Start foreground service (which also starts OverlayService safely if enabled)
             val serviceIntent = Intent(context, NetworkMonitorService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent)
@@ -37,20 +37,16 @@ class BootReceiver : BroadcastReceiver() {
                 context.startService(serviceIntent)
             }
 
-            // Start overlay if enabled and permission granted
-            if (OverlayService.isEnabled(context)) {
-                // Check if we have overlay permission
+            // On pre-Android O, OverlayService can also be started directly if needed
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && OverlayService.isEnabled(context)) {
                 val hasOverlayPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     Settings.canDrawOverlays(context)
                 } else {
-                    true // Before Android M, no runtime permission required
+                    true
                 }
-                
                 if (hasOverlayPermission) {
-                    val overlayIntent = Intent(context, OverlayService::class.java)
-                    context.startService(overlayIntent)
+                    context.startService(Intent(context, OverlayService::class.java))
                 }
-                // If no permission, overlay won't start but that's OK
             }
 
             // Schedule background workers

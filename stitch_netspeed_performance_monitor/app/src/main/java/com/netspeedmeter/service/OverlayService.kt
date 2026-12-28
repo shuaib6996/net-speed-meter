@@ -17,9 +17,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.view.isVisible
 import androidx.lifecycle.Observer
 import com.netspeedmeter.R
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -39,20 +39,8 @@ class OverlayService : Service() {
     private var initialTouchY = 0f
 
     private val handler = Handler(Looper.getMainLooper())
-    private val updateRunnable = object : Runnable {
-        override fun run() {
-            updateSpeed()
-            // Adaptive update interval based on network activity
-            val interval = calculateUpdateInterval()
-            handler.postDelayed(this, interval)
-        }
-    }
-    
-    // Performance optimization variables
-    private var lastDownloadSpeed = 0.0
-    private var lastUploadSpeed = 0.0
-    private var consecutiveStableReadings = 0
-    private var currentUpdateInterval = 1000L // Start with 1 second
+    private var lastRenderedText: String? = null
+    private var lastRenderedUnit: String? = null
 
     companion object {
         private const val PREF_OVERLAY_ENABLED = "overlay_enabled"
@@ -76,8 +64,8 @@ class OverlayService : Service() {
 
         fun getPosition(context: Context): Pair<Int, Int> {
             val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            val x = prefs.getInt(PREF_OVERLAY_X, 100)
-            val y = prefs.getInt(PREF_OVERLAY_Y, 100)
+            val x = prefs.getInt(PREF_OVERLAY_X, 315)
+            val y = prefs.getInt(PREF_OVERLAY_Y, 24)
             return Pair(x, y)
         }
     }
@@ -90,7 +78,7 @@ class OverlayService : Service() {
         if (hasOverlayPermission()) {
             createOverlayView()
             startObservingSpeed()
-            handler.post(updateRunnable)
+            NetworkMonitorService.speedLiveData.value?.let { updateSpeedViews(it) }
         } else {
             // No permission, show toast and stop service
             Toast.makeText(
@@ -135,12 +123,13 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
-        // Default to top-left next to clock, shifted right precisely, below status bar
+        // Restore saved position (or default top-left next to clock)
+        val (savedX, savedY) = getPosition(this)
         params.gravity = Gravity.TOP or Gravity.START
-        params.x = 315
-        params.y = 24
+        params.x = savedX
+        params.y = savedY
         // Make overlay draggable and save position on release
-        overlayView.setOnTouchListener { _, event ->
+        overlayView.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -152,11 +141,16 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     params.x = (initialX + (event.rawX - initialTouchX)).toInt()
                     params.y = (initialY + (event.rawY - initialTouchY)).toInt()
-                    windowManager.updateViewLayout(overlayView, params)
+                    if (overlayView.isAttachedToWindow) {
+                        windowManager.updateViewLayout(overlayView, params)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     savePosition(this, params.x, params.y)
+                    if (abs(event.rawX - initialTouchX) < 8f && abs(event.rawY - initialTouchY) < 8f) {
+                        view.performClick()
+                    }
                     true
                 }
                 else -> false
@@ -174,54 +168,19 @@ class OverlayService : Service() {
         updateSpeedViews(speed)
     }
 
-    private fun updateSpeed() {
-        // Ensure we have latest speed from LiveData
-        val speed = NetworkMonitorService.speedLiveData.value ?: return
-        
-        // Check if speed has changed significantly
-        val downloadChanged = abs(speed.downloadSpeed - lastDownloadSpeed) > 1.0
-        val uploadChanged = abs(speed.uploadSpeed - lastUploadSpeed) > 1.0
-        
-        if (downloadChanged || uploadChanged) {
-            // Speed changed significantly, reset stability counter
-            consecutiveStableReadings = 0
-            currentUpdateInterval = 1000L
-        } else {
-            // Speed is stable, increase counter
-            consecutiveStableReadings++
-            if (consecutiveStableReadings > 10) {
-                consecutiveStableReadings = 10 // Cap at 10
-            }
-        }
-        
-        // Update last speeds
-        lastDownloadSpeed = speed.downloadSpeed
-        lastUploadSpeed = speed.uploadSpeed
-        
-        updateSpeedViews(speed)
-    }
-    
-    /**
-     * Calculate adaptive update interval based on speed stability.
-     * Returns interval in milliseconds.
-     */
-    private fun calculateUpdateInterval(): Long {
-        // If speeds are stable (not changing much), increase interval to save battery
-        return if (consecutiveStableReadings > 5) {
-            3000L // 3 seconds when stable
-        } else if (consecutiveStableReadings > 2) {
-            2000L // 2 seconds when somewhat stable
-        } else {
-            1000L // 1 second when changing
-        }
-    }
-
     private fun updateSpeedViews(speed: SpeedData) {
         handler.post {
+            if (!::valueText.isInitialized || !::unitText.isInitialized) return@post
             val totalKbps = speedToKbps(speed.downloadSpeed + speed.uploadSpeed, speed.unit)
             val (displayValue, displayUnit) = formatSpeedAuto(totalKbps)
-            valueText.text = displayValue
-            unitText.text = displayUnit
+            if (displayValue != lastRenderedText) {
+                valueText.text = displayValue
+                lastRenderedText = displayValue
+            }
+            if (displayUnit != lastRenderedUnit) {
+                unitText.text = displayUnit
+                lastRenderedUnit = displayUnit
+            }
         }
     }
 
@@ -242,9 +201,9 @@ class OverlayService : Service() {
      */
     private fun formatSpeedAuto(kbps: Double): Pair<String, String> {
         return when {
-            kbps < 1.0 -> String.format("%.0f", kbps * 1024.0) to "b"
-            kbps < 1000.0 -> String.format("%.0f", kbps) to "kb"
-            else -> String.format("%.1f", kbps / 1024.0) to "mb"
+            kbps < 1.0 -> String.format(Locale.US, "%.0f", kbps * 1024.0) to "b"
+            kbps < 1000.0 -> String.format(Locale.US, "%.0f", kbps) to "kb"
+            else -> String.format(Locale.US, "%.1f", kbps / 1024.0) to "mb"
         }
     }
 
@@ -258,10 +217,13 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(updateRunnable)
+        handler.removeCallbacksAndMessages(null)
         NetworkMonitorService.speedLiveData.removeObserver(speedObserver)
-        if (::overlayView.isInitialized) {
-            windowManager.removeView(overlayView)
+        if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
+            try {
+                windowManager.removeView(overlayView)
+            } catch (_: IllegalArgumentException) {
+            }
         }
         super.onDestroy()
     }

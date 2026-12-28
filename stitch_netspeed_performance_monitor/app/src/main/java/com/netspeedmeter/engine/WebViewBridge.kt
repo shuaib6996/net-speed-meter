@@ -155,9 +155,15 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
      */
     @JavascriptInterface
     fun getServers() {
-        val serversJson = SpeedTestEngine.availableServers.joinToString(",", "[", "]") { server ->
-            """{"id":"${server.id}","name":"${server.name}","location":"${server.location}"}"""
+        val array = org.json.JSONArray()
+        SpeedTestEngine.availableServers.forEach { server ->
+            array.put(org.json.JSONObject().apply {
+                put("id", server.id)
+                put("name", server.name)
+                put("location", server.location)
+            })
         }
+        val serversJson = array.toString()
         scope.launch(Dispatchers.Main) {
             webView.evaluateJavascript(
                 "window.onServerList && window.onServerList($serversJson)",
@@ -173,7 +179,11 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
     @JavascriptInterface
     fun getSelectedServer() {
         val server = SpeedTestEngine.getSelectedServer()
-        val json = """{"id":"${server.id}","name":"${server.name}","location":"${server.location}"}"""
+        val json = org.json.JSONObject().apply {
+            put("id", server.id)
+            put("name", server.name)
+            put("location", server.location)
+        }.toString()
         scope.launch(Dispatchers.Main) {
             webView.evaluateJavascript(
                 "window.onSelectedServer && window.onSelectedServer($json)",
@@ -235,6 +245,16 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
             if (enable) {
                 // Check overlay permission
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+                    ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(com.netspeedmeter.MainActivity.PREF_PENDING_OVERLAY_GRANT, true)
+                        .apply()
+                    com.netspeedmeter.service.OverlayService.setEnabled(ctx, false)
+                    SettingsManager.setOverlayEnabledPref(ctx, false)
+                    webView.evaluateJavascript(
+                        "window.onOverlayStateChanged && window.onOverlayStateChanged(false)",
+                        null
+                    )
                     val intent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:${ctx.packageName}")
@@ -248,13 +268,25 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
                 SettingsManager.setOverlayEnabledPref(ctx, true)
                 val serviceIntent = Intent(ctx, com.netspeedmeter.service.OverlayService::class.java)
                 ctx.startService(serviceIntent)
+                webView.evaluateJavascript(
+                    "window.onOverlayStateChanged && window.onOverlayStateChanged(true)",
+                    null
+                )
                 Log.d(TAG, "toggleOverlay: overlay ENABLED and started")
             } else {
                 // Disable and stop overlay service
+                ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(com.netspeedmeter.MainActivity.PREF_PENDING_OVERLAY_GRANT, false)
+                    .apply()
                 com.netspeedmeter.service.OverlayService.setEnabled(ctx, false)
                 SettingsManager.setOverlayEnabledPref(ctx, false)
                 val serviceIntent = Intent(ctx, com.netspeedmeter.service.OverlayService::class.java)
                 ctx.stopService(serviceIntent)
+                webView.evaluateJavascript(
+                    "window.onOverlayStateChanged && window.onOverlayStateChanged(false)",
+                    null
+                )
                 Log.d(TAG, "toggleOverlay: overlay DISABLED and stopped")
             }
         }
@@ -296,21 +328,8 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
     @JavascriptInterface
     fun getDataUsage(): String {
         scope.launch {
-            val usage = DataUsageTracker.getTodayUsage(webView.context)
-            
-            // Add uncommitted session bytes from service
-            val uncommittedMobile = NetworkMonitorService.sessionMobileBytes - NetworkMonitorService.lastSavedMobileBytes
-            val uncommittedWifi = NetworkMonitorService.sessionWifiBytes - NetworkMonitorService.lastSavedWifiBytes
-            
-            val bytesToMb = 1.0 / (1024 * 1024)
-            val newMobile = usage.mobileData + (uncommittedMobile * bytesToMb)
-            val newWifi = usage.wifiData + (uncommittedWifi * bytesToMb)
-            val realUsage = usage.copy(
-                mobileData = newMobile,
-                wifiData = newWifi,
-                totalData = newMobile + newWifi
-            )
-            
+            val realUsage = computeTodayUsageWithSession()
+
             scope.launch(Dispatchers.Main) {
                 webView.evaluateJavascript(
                     "window.onDataUsageResult && window.onDataUsageResult(${realUsage.toJson()})",
@@ -321,6 +340,26 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
         return "{\"status\":\"fetching\"}"
     }
 
+    private suspend fun computeTodayUsageWithSession(): DataUsageTracker.DataUsage {
+        val deletedDates = getDeletedDataUsageDates()
+        val today = DataUsageTracker.todayKey()
+        if (deletedDates.contains(today)) {
+            return DataUsageTracker.DataUsage(0.0, 0.0, 0.0, today)
+        }
+        val usage = DataUsageTracker.getTodayUsage(webView.context)
+        val uncommittedMobile = (NetworkMonitorService.sessionMobileBytes - NetworkMonitorService.lastSavedMobileBytes).coerceAtLeast(0L)
+        val uncommittedWifi = (NetworkMonitorService.sessionWifiBytes - NetworkMonitorService.lastSavedWifiBytes).coerceAtLeast(0L)
+
+        val bytesToMb = 1.0 / (1024 * 1024)
+        val newMobile = usage.mobileData + (uncommittedMobile * bytesToMb)
+        val newWifi = usage.wifiData + (uncommittedWifi * bytesToMb)
+        return usage.copy(
+            mobileData = newMobile,
+            wifiData = newWifi,
+            totalData = newMobile + newWifi
+        )
+    }
+
     @JavascriptInterface
     fun getHistory(): String {
         scope.launch {
@@ -328,9 +367,23 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
             val deletedTimestamps = getDeletedHistoryTimestamps()
             val history = dao.getSpeedTestHistory().first()
                 .filterNot { deletedTimestamps.contains(it.timestamp) }
-            val json = history.joinToString(",", "[", "]") { entity ->
-                """{"timestamp":${entity.timestamp},"downloadResult":${entity.downloadResult},"uploadResult":${entity.uploadResult},"pingScore":${entity.pingScore},"jitter":${entity.jitter},"packetLoss":${entity.packetLoss},"stabilityIndex":${entity.stabilityIndex},"ispName":"${entity.ispName}","connectionType":"${entity.connectionType}","serverLocation":"${entity.serverLocation}"}"""
+            val array = org.json.JSONArray()
+            history.forEach { entity ->
+                array.put(org.json.JSONObject().apply {
+                    put("id", entity.id)
+                    put("timestamp", entity.timestamp)
+                    put("downloadResult", entity.downloadResult)
+                    put("uploadResult", entity.uploadResult)
+                    put("pingScore", entity.pingScore)
+                    put("jitter", entity.jitter)
+                    put("packetLoss", entity.packetLoss)
+                    put("stabilityIndex", entity.stabilityIndex)
+                    put("ispName", entity.ispName)
+                    put("connectionType", entity.connectionType)
+                    put("serverLocation", entity.serverLocation)
+                })
             }
+            val json = array.toString()
             scope.launch(Dispatchers.Main) {
                 webView.evaluateJavascript(
                     "window.onHistoryResult && window.onHistoryResult($json)",
@@ -378,10 +431,10 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
                     .toMutableList()
                 
                 // If today was deleted, do not recreate it from unsaved session bytes on refresh.
-                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
-                val uncommittedMobile = NetworkMonitorService.sessionMobileBytes - NetworkMonitorService.lastSavedMobileBytes
-                val uncommittedWifi = NetworkMonitorService.sessionWifiBytes - NetworkMonitorService.lastSavedWifiBytes
-                
+                val today = DataUsageTracker.todayKey()
+                val uncommittedMobile = (NetworkMonitorService.sessionMobileBytes - NetworkMonitorService.lastSavedMobileBytes).coerceAtLeast(0L)
+                val uncommittedWifi = (NetworkMonitorService.sessionWifiBytes - NetworkMonitorService.lastSavedWifiBytes).coerceAtLeast(0L)
+
                 if (!deletedDates.contains(today)) {
                     if (history.isNotEmpty() && history[0].date == today) {
                         val entity = history[0]
@@ -401,9 +454,16 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
                     }
                 }
 
-                val json = history.joinToString(",", "[", "]") { entity ->
-                    """{"date":"${entity.date}","mobileData":${entity.mobileData},"wifiData":${entity.wifiData},"totalData":${entity.mobileData + entity.wifiData}}"""
+                val array = org.json.JSONArray()
+                history.forEach { entity ->
+                    array.put(org.json.JSONObject().apply {
+                        put("date", entity.date)
+                        put("mobileData", entity.mobileData)
+                        put("wifiData", entity.wifiData)
+                        put("totalData", entity.mobileData + entity.wifiData)
+                    })
                 }
+                val json = array.toString()
                 scope.launch(Dispatchers.Main) {
                     webView.evaluateJavascript(
                         "window.onDataUsageHistory && window.onDataUsageHistory($json)",
@@ -500,7 +560,7 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
 
     fun pushDataUsageUpdate() {
         scope.launch {
-            val usage = DataUsageTracker.getTodayUsage(webView.context)
+            val usage = computeTodayUsageWithSession()
             scope.launch(Dispatchers.Main) {
                 webView.evaluateJavascript(
                     "window.onDataUsageUpdate && window.onDataUsageUpdate(${usage.toJson()})",
@@ -529,11 +589,11 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
             buildString {
                 appendLine("📶 Internet Speed Test Result")
                 appendLine("━━━━━━━━━━━━━━━━━━━━")
-                appendLine("⬇ Download: ${String.format("%.2f", dl)} Mbps")
-                appendLine("⬆ Upload:   ${String.format("%.2f", ul)} Mbps")
+                appendLine("⬇ Download: ${String.format(java.util.Locale.US, "%.2f", dl)} Mbps")
+                appendLine("⬆ Upload:   ${String.format(java.util.Locale.US, "%.2f", ul)} Mbps")
                 appendLine("🏓 Ping:     $ping ms")
-                appendLine("📊 Jitter:   ${String.format("%.1f", jitter)} ms")
-                appendLine("📉 Loss:     ${String.format("%.1f", loss)}%")
+                appendLine("📊 Jitter:   ${String.format(java.util.Locale.US, "%.1f", jitter)} ms")
+                appendLine("📉 Loss:     ${String.format(java.util.Locale.US, "%.1f", loss)}%")
                 appendLine("━━━━━━━━━━━━━━━━━━━━")
                 appendLine("🌐 ISP:      $isp")
                 appendLine("📡 Network:  $conn")
@@ -545,6 +605,45 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
         }
     }
     @JavascriptInterface
+    fun shareFile(filename: String, contentOrBase64: String, mimeType: String, isBase64: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val ctx = webView.context
+                val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val outFile = java.io.File(ctx.cacheDir, safeName)
+                val bytes = if (isBase64) {
+                    val cleanBase64 = contentOrBase64.substringAfter("base64,", contentOrBase64)
+                    android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT)
+                } else {
+                    contentOrBase64.toByteArray(Charsets.UTF_8)
+                }
+                outFile.writeBytes(bytes)
+
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    ctx,
+                    "${ctx.packageName}.fileprovider",
+                    outFile
+                )
+
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, safeName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, "Share $safeName").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                scope.launch(Dispatchers.Main) {
+                    ctx.startActivity(chooser)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "shareFile error", e)
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun clearAllHistory() {
         scope.launch {
             try {
@@ -555,6 +654,10 @@ class WebViewBridge(private val webView: WebView, private val scope: CoroutineSc
                 webView.context.getSharedPreferences(DATA_USAGE_PREFS, android.content.Context.MODE_PRIVATE)
                     .edit()
                     .remove(DELETED_DATA_DATES_KEY)
+                    .apply()
+                webView.context.getSharedPreferences(HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(DELETED_TIMESTAMPS_KEY)
                     .apply()
                 
                 // Also reset service session bytes to zero

@@ -4,15 +4,15 @@ package com.netspeedmeter.engine;
  * Tracks mobile data, WiFi data, and total data usage using TrafficStats.
  * Aggregates daily, hourly, and monthly usage.
  */
-@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000B\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\u0006\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0010 \n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0005\n\u0002\u0010\u0002\n\u0000\n\u0002\u0010\t\n\u0002\b\u0003\n\u0002\u0010\u000b\n\u0002\b\u0003\b\u00c6\u0002\u0018\u00002\u00020\u0001:\u0001\u001bB\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002J\u001f\u0010\t\u001a\b\u0012\u0004\u0012\u00020\u000b0\n2\u0006\u0010\f\u001a\u00020\rH\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u000eJ\u0019\u0010\u000f\u001a\u00020\u000b2\u0006\u0010\f\u001a\u00020\rH\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u000eJ\u0019\u0010\u0010\u001a\u00020\u000b2\u0006\u0010\f\u001a\u00020\rH\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u000eJ\u000e\u0010\u0011\u001a\u00020\u000b2\u0006\u0010\f\u001a\u00020\rJ)\u0010\u0012\u001a\u00020\u00132\u0006\u0010\f\u001a\u00020\r2\u0006\u0010\u0014\u001a\u00020\u00152\u0006\u0010\u0016\u001a\u00020\u0015H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u0017J\u000e\u0010\u0018\u001a\u00020\u00192\u0006\u0010\f\u001a\u00020\rJ\u0019\u0010\u001a\u001a\u00020\u00132\u0006\u0010\f\u001a\u00020\rH\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u000eR\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0005\u001a\u00020\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0007\u001a\u00020\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u000e\u0010\b\u001a\u00020\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000\u0082\u0002\u0004\n\u0002\b\u0019\u00a8\u0006\u001c"}, d2 = {"Lcom/netspeedmeter/engine/DataUsageTracker;", "", "()V", "BYTES_TO_MB", "", "dateFormat", "Ljava/text/SimpleDateFormat;", "hourFormat", "monthFormat", "getHourlyBreakdown", "", "Lcom/netspeedmeter/engine/DataUsageTracker$DataUsage;", "context", "Landroid/content/Context;", "(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "getMonthlyUsage", "getTodayUsage", "getTodayUsageSync", "incrementUsage", "", "addedMobile", "", "addedWifi", "(Landroid/content/Context;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;", "isOnMobileData", "", "updateUsageSnapshot", "DataUsage", "app_debug"})
+@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000L\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\u0006\n\u0000\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0010\u000e\n\u0000\n\u0002\u0010 \n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0005\n\u0002\u0010\u0002\n\u0000\n\u0002\u0010\t\n\u0002\b\u0003\n\u0002\u0010\u000b\n\u0002\b\u0004\b\u00c6\u0002\u0018\u00002\u00020\u0001:\u0001\u001fB\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002J\b\u0010\n\u001a\u00020\u000bH\u0002J\u001f\u0010\f\u001a\b\u0012\u0004\u0012\u00020\u000e0\r2\u0006\u0010\u000f\u001a\u00020\u0010H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u0011J\u0019\u0010\u0012\u001a\u00020\u000e2\u0006\u0010\u000f\u001a\u00020\u0010H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u0011J\u0019\u0010\u0013\u001a\u00020\u000e2\u0006\u0010\u000f\u001a\u00020\u0010H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u0011J\u000e\u0010\u0014\u001a\u00020\u000e2\u0006\u0010\u000f\u001a\u00020\u0010J)\u0010\u0015\u001a\u00020\u00162\u0006\u0010\u000f\u001a\u00020\u00102\u0006\u0010\u0017\u001a\u00020\u00182\u0006\u0010\u0019\u001a\u00020\u0018H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u001aJ\u000e\u0010\u001b\u001a\u00020\u001c2\u0006\u0010\u000f\u001a\u00020\u0010J\u0006\u0010\u001d\u001a\u00020\u000bJ\u0019\u0010\u001e\u001a\u00020\u00162\u0006\u0010\u000f\u001a\u00020\u0010H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010\u0011R\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u0014\u0010\u0005\u001a\b\u0012\u0004\u0012\u00020\u00070\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u0014\u0010\b\u001a\b\u0012\u0004\u0012\u00020\u00070\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u0014\u0010\t\u001a\b\u0012\u0004\u0012\u00020\u00070\u0006X\u0082\u0004\u00a2\u0006\u0002\n\u0000\u0082\u0002\u0004\n\u0002\b\u0019\u00a8\u0006 "}, d2 = {"Lcom/netspeedmeter/engine/DataUsageTracker;", "", "()V", "BYTES_TO_MB", "", "dateFormatLocal", "Ljava/lang/ThreadLocal;", "Ljava/text/SimpleDateFormat;", "hourFormatLocal", "monthFormatLocal", "currentMonthKey", "", "getHourlyBreakdown", "", "Lcom/netspeedmeter/engine/DataUsageTracker$DataUsage;", "context", "Landroid/content/Context;", "(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "getMonthlyUsage", "getTodayUsage", "getTodayUsageSync", "incrementUsage", "", "addedMobile", "", "addedWifi", "(Landroid/content/Context;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;", "isOnMobileData", "", "todayKey", "updateUsageSnapshot", "DataUsage", "app_debug"})
 public final class DataUsageTracker {
     private static final double BYTES_TO_MB = 9.5367431640625E-7;
     @org.jetbrains.annotations.NotNull
-    private static final java.text.SimpleDateFormat dateFormat = null;
+    private static final java.lang.ThreadLocal<java.text.SimpleDateFormat> dateFormatLocal = null;
     @org.jetbrains.annotations.NotNull
-    private static final java.text.SimpleDateFormat hourFormat = null;
+    private static final java.lang.ThreadLocal<java.text.SimpleDateFormat> hourFormatLocal = null;
     @org.jetbrains.annotations.NotNull
-    private static final java.text.SimpleDateFormat monthFormat = null;
+    private static final java.lang.ThreadLocal<java.text.SimpleDateFormat> monthFormatLocal = null;
     @org.jetbrains.annotations.NotNull
     public static final com.netspeedmeter.engine.DataUsageTracker INSTANCE = null;
     
@@ -20,8 +20,17 @@ public final class DataUsageTracker {
         super();
     }
     
+    @org.jetbrains.annotations.NotNull
+    public final java.lang.String todayKey() {
+        return null;
+    }
+    
+    private final java.lang.String currentMonthKey() {
+        return null;
+    }
+    
     /**
-     * Get today's usage from database.
+     * Get today's usage from database without mutating rows on read.
      */
     @org.jetbrains.annotations.Nullable
     public final java.lang.Object getTodayUsage(@org.jetbrains.annotations.NotNull

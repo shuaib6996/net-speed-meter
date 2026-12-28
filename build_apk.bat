@@ -8,7 +8,7 @@ if not exist "gradle\wrapper\gradle-wrapper.jar" (
     echo gradle-wrapper.jar not found!
     echo.
     echo Please download it manually:
-    echo 1. Open browser to: https://github.com/gradle/gradle/raw/v8.4/wrapper/gradle-wrapper.jar
+    echo 1. Open browser to: https://github.com/gradle/gradle/raw/v8.13.0/wrapper/gradle-wrapper.jar
     echo 2. Save as: gradle\wrapper\gradle-wrapper.jar
     echo 3. Run this script again
     echo.
@@ -54,10 +54,10 @@ if errorlevel 1 (
     echo Build successful!
     echo.
     echo APK location:
-    echo   app\build\outputs\apk\debug\app-debug.apk
+    echo   stitch_netspeed_performance_monitor\app\build\outputs\apk\debug\app-debug.apk
     echo.
     echo To install on connected device:
-    echo   adb install app\build\outputs\apk\debug\app-debug.apk
+    echo   adb install stitch_netspeed_performance_monitor\app\build\outputs\apk\debug\app-debug.apk
 )
 
 echo.

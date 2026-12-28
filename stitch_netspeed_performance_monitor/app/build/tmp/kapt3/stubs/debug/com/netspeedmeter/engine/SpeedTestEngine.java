@@ -7,7 +7,7 @@ package com.netspeedmeter.engine;
  *
  * Test stages: ping → download → upload → complete
  */
-@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\u0088\u0001\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\t\n\u0000\n\u0002\u0010\b\n\u0002\b\u0004\n\u0002\u0010\u000e\n\u0002\b\u0002\n\u0002\u0010 \n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0006\n\u0002\b\u000b\n\u0002\u0010\u0002\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0007\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\b\u0006\n\u0002\u0010\u000b\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0005\b\u00c6\u0002\u0018\u00002\u00020\u0001:\u0003CDEB\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002J\u0018\u0010\u0015\u001a\u00020\u00162\u0006\u0010\u0017\u001a\u00020\u00042\u0006\u0010\u0018\u001a\u00020\u0004H\u0002J\u0016\u0010\u0019\u001a\u00020\u00162\f\u0010\u001a\u001a\b\u0012\u0004\u0012\u00020\u00040\u000eH\u0002J0\u0010\u001b\u001a\u00020\u00162\u0006\u0010\u001c\u001a\u00020\u00062\u0006\u0010\u001d\u001a\u00020\u00162\u0006\u0010\u001e\u001a\u00020\u00162\u0006\u0010\u001f\u001a\u00020\u00162\u0006\u0010 \u001a\u00020\u0016H\u0002J\u0006\u0010!\u001a\u00020\"J\u0018\u0010#\u001a\u00020\u00042\u0006\u0010$\u001a\u00020\u000b2\u0006\u0010%\u001a\u00020&H\u0002J\u0006\u0010\'\u001a\u00020\u000fJQ\u0010(\u001a\u00020\u00162\u0006\u0010$\u001a\u00020\u000b26\u0010)\u001a2\u0012\u0013\u0012\u00110\u0016\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(-\u0012\u0013\u0012\u00110.\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(/\u0012\u0004\u0012\u00020\"0*H\u0082@\u00f8\u0001\u0000\u00a2\u0006\u0002\u00100J\\\u00101\u001a\u0014\u0012\u0004\u0012\u00020\u0006\u0012\u0004\u0012\u00020\u0016\u0012\u0004\u0012\u00020\u0016022\b\b\u0002\u00103\u001a\u00020\u000b26\u0010)\u001a2\u0012\u0013\u0012\u00110\u0006\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(4\u0012\u0013\u0012\u00110.\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(/\u0012\u0004\u0012\u00020\"0*H\u0002JQ\u00105\u001a\u00020\u00162\u0006\u0010$\u001a\u00020\u000b26\u0010)\u001a2\u0012\u0013\u0012\u00110\u0016\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(-\u0012\u0013\u0012\u00110.\u00a2\u0006\f\b+\u0012\b\b,\u0012\u0004\b\b(/\u0012\u0004\u0012\u00020\"0*H\u0082@\u00f8\u0001\u0000\u00a2\u0006\u0002\u00100J\u0010\u00106\u001a\u00020\u00162\u0006\u00107\u001a\u00020\u0016H\u0002J\u000e\u00108\u001a\u0002092\u0006\u0010:\u001a\u00020\u000bJC\u0010;\u001a\u00020\"2\u0006\u0010<\u001a\u00020=2\u0014\b\u0002\u0010)\u001a\u000e\u0012\u0004\u0012\u00020?\u0012\u0004\u0012\u00020\"0>2\u0012\u0010@\u001a\u000e\u0012\u0004\u0012\u00020A\u0012\u0004\u0012\u00020\"0>H\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010BR\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0005\u001a\u00020\u0006X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0007\u001a\u00020\u0006X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\b\u001a\u00020\u0006X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\t\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\n\u001a\u00020\u000bX\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\f\u001a\u00020\u0006X\u0082T\u00a2\u0006\u0002\n\u0000R\u0017\u0010\r\u001a\b\u0012\u0004\u0012\u00020\u000f0\u000e\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0010\u0010\u0011R\u000e\u0010\u0012\u001a\u00020\u0013X\u0082\u000e\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0014\u001a\u00020\u000fX\u0082\u000e\u00a2\u0006\u0002\n\u0000\u0082\u0002\u0004\n\u0002\b\u0019\u00a8\u0006F"}, d2 = {"Lcom/netspeedmeter/engine/SpeedTestEngine;", "", "()V", "DOWNLOAD_WARMUP_MS", "", "PARALLEL_CONNECTIONS", "", "PING_COUNT", "PING_TIMEOUT_MS", "SAMPLE_INTERVAL_MS", "TAG", "", "UPLOAD_SIZE_BYTES", "availableServers", "", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestServer;", "getAvailableServers", "()Ljava/util/List;", "cancelled", "Ljava/util/concurrent/atomic/AtomicBoolean;", "selectedServer", "bytesPerIntervalToMbps", "", "bytes", "intervalMs", "calculateJitter", "pings", "calculateStability", "ping", "jitter", "packetLoss", "download", "upload", "cancel", "", "downloadAndCount", "url", "bytesCounter", "Ljava/util/concurrent/atomic/AtomicLong;", "getSelectedServer", "measureDownloadSpeed", "onProgress", "Lkotlin/Function2;", "Lkotlin/ParameterName;", "name", "speedMbps", "", "progress", "(Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "measurePingAndJitter", "Lkotlin/Triple;", "host", "pingMs", "measureUploadSpeed", "roundToTwoDecimals", "value", "selectServer", "", "serverId", "startTest", "context", "Landroid/content/Context;", "Lkotlin/Function1;", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestProgress;", "onComplete", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestResult;", "(Landroid/content/Context;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "SpeedTestProgress", "SpeedTestResult", "SpeedTestServer", "app_debug"})
+@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\u009a\u0001\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\t\n\u0002\b\u0002\n\u0002\u0010\b\n\u0002\b\u0004\n\u0002\u0010\u000e\n\u0002\b\u0002\n\u0002\u0010!\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010 \n\u0002\u0018\u0002\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0006\n\u0002\u0010\u0006\n\u0002\b\u000b\n\u0002\u0010\u0002\n\u0002\b\u0004\n\u0002\u0018\u0002\n\u0002\b\u0004\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0007\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\b\t\n\u0002\u0010\u000b\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0005\b\u00c6\u0002\u0018\u00002\u00020\u0001:\u0003RSTB\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002J\u0018\u0010\u001f\u001a\u00020 2\u0006\u0010!\u001a\u00020\u00042\u0006\u0010\"\u001a\u00020\u0004H\u0002J\u0016\u0010#\u001a\u00020 2\f\u0010$\u001a\b\u0012\u0004\u0012\u00020\u00040\u0012H\u0002J0\u0010%\u001a\u00020 2\u0006\u0010&\u001a\u00020\u00072\u0006\u0010\'\u001a\u00020 2\u0006\u0010(\u001a\u00020 2\u0006\u0010)\u001a\u00020 2\u0006\u0010*\u001a\u00020 H\u0002J\u0006\u0010+\u001a\u00020,J\b\u0010-\u001a\u00020,H\u0002J \u0010.\u001a\u00020\u00042\u0006\u0010/\u001a\u00020\f2\u0006\u00100\u001a\u0002012\u0006\u00102\u001a\u00020\u0017H\u0002J\u0006\u00103\u001a\u00020\u0013JQ\u00104\u001a\u00020 2\u0006\u0010/\u001a\u00020\f26\u00105\u001a2\u0012\u0013\u0012\u00110 \u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(9\u0012\u0013\u0012\u00110:\u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(;\u0012\u0004\u0012\u00020,06H\u0082@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010<Jo\u0010=\u001a\u0014\u0012\u0004\u0012\u00020\u0007\u0012\u0004\u0012\u00020 \u0012\u0004\u0012\u00020 0>2\b\b\u0002\u0010?\u001a\u00020\f2\b\b\u0002\u0010@\u001a\u00020\u000726\u00105\u001a2\u0012\u0013\u0012\u00110\u0007\u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(A\u0012\u0013\u0012\u00110:\u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(;\u0012\u0004\u0012\u00020,06H\u0082@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010BJ[\u0010C\u001a\u00020 2\u0006\u0010/\u001a\u00020\f2\b\b\u0002\u0010D\u001a\u00020\u000726\u00105\u001a2\u0012\u0013\u0012\u00110 \u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(9\u0012\u0013\u0012\u00110:\u00a2\u0006\f\b7\u0012\b\b8\u0012\u0004\b\b(;\u0012\u0004\u0012\u00020,06H\u0082@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010BJ\u0010\u0010E\u001a\u00020 2\u0006\u0010F\u001a\u00020 H\u0002J\u000e\u0010G\u001a\u00020H2\u0006\u0010I\u001a\u00020\fJC\u0010J\u001a\u00020,2\u0006\u0010K\u001a\u00020L2\u0014\b\u0002\u00105\u001a\u000e\u0012\u0004\u0012\u00020N\u0012\u0004\u0012\u00020,0M2\u0012\u0010O\u001a\u000e\u0012\u0004\u0012\u00020P\u0012\u0004\u0012\u00020,0MH\u0086@\u00f8\u0001\u0000\u00a2\u0006\u0002\u0010QR\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0005\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0006\u001a\u00020\u0007X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\b\u001a\u00020\u0007X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\t\u001a\u00020\u0007X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\n\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u000b\u001a\u00020\fX\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\r\u001a\u00020\u0007X\u0082T\u00a2\u0006\u0002\n\u0000R\u0014\u0010\u000e\u001a\b\u0012\u0004\u0012\u00020\u00100\u000fX\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u0017\u0010\u0011\u001a\b\u0012\u0004\u0012\u00020\u00130\u0012\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0014\u0010\u0015R\u000e\u0010\u0016\u001a\u00020\u0017X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u001b\u0010\u0018\u001a\u00020\u00198BX\u0082\u0084\u0002\u00a2\u0006\f\n\u0004\b\u001c\u0010\u001d\u001a\u0004\b\u001a\u0010\u001bR\u000e\u0010\u001e\u001a\u00020\u0013X\u0082\u000e\u00a2\u0006\u0002\n\u0000\u0082\u0002\u0004\n\u0002\b\u0019\u00a8\u0006U"}, d2 = {"Lcom/netspeedmeter/engine/SpeedTestEngine;", "", "()V", "DOWNLOAD_WARMUP_MS", "", "MAX_STAGE_DURATION_MS", "PARALLEL_CONNECTIONS", "", "PING_COUNT", "PING_TIMEOUT_MS", "SAMPLE_INTERVAL_MS", "TAG", "", "UPLOAD_SIZE_BYTES", "activeCalls", "", "Lokhttp3/Call;", "availableServers", "", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestServer;", "getAvailableServers", "()Ljava/util/List;", "cancelled", "Ljava/util/concurrent/atomic/AtomicBoolean;", "httpClient", "Lokhttp3/OkHttpClient;", "getHttpClient", "()Lokhttp3/OkHttpClient;", "httpClient$delegate", "Lkotlin/Lazy;", "selectedServer", "bytesPerIntervalToMbps", "", "bytes", "intervalMs", "calculateJitter", "pings", "calculateStability", "ping", "jitter", "packetLoss", "download", "upload", "cancel", "", "cancelActiveCalls", "downloadAndCount", "url", "bytesCounter", "Ljava/util/concurrent/atomic/AtomicLong;", "stageTimedOut", "getSelectedServer", "measureDownloadSpeed", "onProgress", "Lkotlin/Function2;", "Lkotlin/ParameterName;", "name", "speedMbps", "", "progress", "(Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "measurePingAndJitter", "Lkotlin/Triple;", "host", "pingCount", "pingMs", "(Ljava/lang/String;ILkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "measureUploadSpeed", "targetBytes", "roundToTwoDecimals", "value", "selectServer", "", "serverId", "startTest", "context", "Landroid/content/Context;", "Lkotlin/Function1;", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestProgress;", "onComplete", "Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestResult;", "(Landroid/content/Context;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", "SpeedTestProgress", "SpeedTestResult", "SpeedTestServer", "app_debug"})
 public final class SpeedTestEngine {
     @org.jetbrains.annotations.NotNull
     private static final java.lang.String TAG = "SpeedTestEngine";
@@ -15,13 +15,17 @@ public final class SpeedTestEngine {
     private static final java.util.List<com.netspeedmeter.engine.SpeedTestEngine.SpeedTestServer> availableServers = null;
     @org.jetbrains.annotations.NotNull
     private static com.netspeedmeter.engine.SpeedTestEngine.SpeedTestServer selectedServer;
-    @kotlin.jvm.Volatile
     @org.jetbrains.annotations.NotNull
-    private static volatile java.util.concurrent.atomic.AtomicBoolean cancelled;
-    private static final int PARALLEL_CONNECTIONS = 1;
+    private static final java.util.concurrent.atomic.AtomicBoolean cancelled = null;
+    @org.jetbrains.annotations.NotNull
+    private static final java.util.List<okhttp3.Call> activeCalls = null;
+    @org.jetbrains.annotations.NotNull
+    private static final kotlin.Lazy httpClient$delegate = null;
+    private static final int PARALLEL_CONNECTIONS = 2;
     private static final int PING_COUNT = 10;
     private static final int PING_TIMEOUT_MS = 2000;
     private static final long DOWNLOAD_WARMUP_MS = 1000L;
+    private static final long MAX_STAGE_DURATION_MS = 10000L;
     private static final long SAMPLE_INTERVAL_MS = 500L;
     private static final int UPLOAD_SIZE_BYTES = 8000000;
     @org.jetbrains.annotations.NotNull
@@ -36,6 +40,10 @@ public final class SpeedTestEngine {
         return null;
     }
     
+    private final okhttp3.OkHttpClient getHttpClient() {
+        return null;
+    }
+    
     public final boolean selectServer(@org.jetbrains.annotations.NotNull
     java.lang.String serverId) {
         return false;
@@ -47,6 +55,9 @@ public final class SpeedTestEngine {
     }
     
     public final void cancel() {
+    }
+    
+    private final void cancelActiveCalls() {
     }
     
     /**
@@ -64,8 +75,9 @@ public final class SpeedTestEngine {
     
     /**
      * Measure ping, jitter, and packet loss using TCP socket connections.
+     * Failed attempts count toward packet loss without polluting ping/jitter stats.
      */
-    private final kotlin.Triple<java.lang.Integer, java.lang.Double, java.lang.Double> measurePingAndJitter(java.lang.String host, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super java.lang.Float, kotlin.Unit> onProgress) {
+    private final java.lang.Object measurePingAndJitter(java.lang.String host, int pingCount, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super java.lang.Float, kotlin.Unit> onProgress, kotlin.coroutines.Continuation<? super kotlin.Triple<java.lang.Integer, java.lang.Double, java.lang.Double>> $completion) {
         return null;
     }
     
@@ -85,15 +97,15 @@ public final class SpeedTestEngine {
      * Download from URL and count bytes in a shared atomic counter.
      * This ensures we only count test traffic, not other device traffic.
      */
-    private final long downloadAndCount(java.lang.String url, java.util.concurrent.atomic.AtomicLong bytesCounter) {
+    private final long downloadAndCount(java.lang.String url, java.util.concurrent.atomic.AtomicLong bytesCounter, java.util.concurrent.atomic.AtomicBoolean stageTimedOut) {
         return 0L;
     }
     
     /**
      * Measure upload speed by sending data and counting actual bytes transmitted.
-     * Uses actual HTTP upload to the server. Does NOT use TrafficStats.
+     * Streams a reusable 16KB buffer instead of allocating 8MB in heap memory.
      */
-    private final java.lang.Object measureUploadSpeed(java.lang.String url, kotlin.jvm.functions.Function2<? super java.lang.Double, ? super java.lang.Float, kotlin.Unit> onProgress, kotlin.coroutines.Continuation<? super java.lang.Double> $completion) {
+    private final java.lang.Object measureUploadSpeed(java.lang.String url, int targetBytes, kotlin.jvm.functions.Function2<? super java.lang.Double, ? super java.lang.Float, kotlin.Unit> onProgress, kotlin.coroutines.Continuation<? super java.lang.Double> $completion) {
         return null;
     }
     
@@ -333,7 +345,7 @@ public final class SpeedTestEngine {
         }
     }
     
-    @kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\"\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0000\n\u0002\u0010\u000e\n\u0002\b\u0015\n\u0002\u0010\u000b\n\u0002\b\u0002\n\u0002\u0010\b\n\u0002\b\u0002\b\u0086\b\u0018\u00002\u00020\u0001B5\u0012\u0006\u0010\u0002\u001a\u00020\u0003\u0012\u0006\u0010\u0004\u001a\u00020\u0003\u0012\u0006\u0010\u0005\u001a\u00020\u0003\u0012\u0006\u0010\u0006\u001a\u00020\u0003\u0012\u0006\u0010\u0007\u001a\u00020\u0003\u0012\u0006\u0010\b\u001a\u00020\u0003\u00a2\u0006\u0002\u0010\tJ\t\u0010\u0011\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0012\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0013\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0014\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0015\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0016\u001a\u00020\u0003H\u00c6\u0003JE\u0010\u0017\u001a\u00020\u00002\b\b\u0002\u0010\u0002\u001a\u00020\u00032\b\b\u0002\u0010\u0004\u001a\u00020\u00032\b\b\u0002\u0010\u0005\u001a\u00020\u00032\b\b\u0002\u0010\u0006\u001a\u00020\u00032\b\b\u0002\u0010\u0007\u001a\u00020\u00032\b\b\u0002\u0010\b\u001a\u00020\u0003H\u00c6\u0001J\u0013\u0010\u0018\u001a\u00020\u00192\b\u0010\u001a\u001a\u0004\u0018\u00010\u0001H\u00d6\u0003J\t\u0010\u001b\u001a\u00020\u001cH\u00d6\u0001J\t\u0010\u001d\u001a\u00020\u0003H\u00d6\u0001R\u0011\u0010\u0006\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\n\u0010\u000bR\u0011\u0010\u0002\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\f\u0010\u000bR\u0011\u0010\u0005\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\r\u0010\u000bR\u0011\u0010\u0004\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u000e\u0010\u000bR\u0011\u0010\b\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u000f\u0010\u000bR\u0011\u0010\u0007\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0010\u0010\u000b\u00a8\u0006\u001e"}, d2 = {"Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestServer;", "", "id", "", "name", "location", "downloadUrl", "uploadUrl", "pingHost", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "getDownloadUrl", "()Ljava/lang/String;", "getId", "getLocation", "getName", "getPingHost", "getUploadUrl", "component1", "component2", "component3", "component4", "component5", "component6", "copy", "equals", "", "other", "hashCode", "", "toString", "app_debug"})
+    @kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\"\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0000\n\u0002\u0010\u000e\n\u0002\b\u0006\n\u0002\u0010\b\n\u0002\b\u0016\n\u0002\u0010\u000b\n\u0002\b\u0004\b\u0086\b\u0018\u00002\u00020\u0001BI\u0012\u0006\u0010\u0002\u001a\u00020\u0003\u0012\u0006\u0010\u0004\u001a\u00020\u0003\u0012\u0006\u0010\u0005\u001a\u00020\u0003\u0012\u0006\u0010\u0006\u001a\u00020\u0003\u0012\u0006\u0010\u0007\u001a\u00020\u0003\u0012\u0006\u0010\b\u001a\u00020\u0003\u0012\b\b\u0002\u0010\t\u001a\u00020\n\u0012\b\b\u0002\u0010\u000b\u001a\u00020\n\u00a2\u0006\u0002\u0010\fJ\t\u0010\u0017\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0018\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u0019\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u001a\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u001b\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u001c\u001a\u00020\u0003H\u00c6\u0003J\t\u0010\u001d\u001a\u00020\nH\u00c6\u0003J\t\u0010\u001e\u001a\u00020\nH\u00c6\u0003JY\u0010\u001f\u001a\u00020\u00002\b\b\u0002\u0010\u0002\u001a\u00020\u00032\b\b\u0002\u0010\u0004\u001a\u00020\u00032\b\b\u0002\u0010\u0005\u001a\u00020\u00032\b\b\u0002\u0010\u0006\u001a\u00020\u00032\b\b\u0002\u0010\u0007\u001a\u00020\u00032\b\b\u0002\u0010\b\u001a\u00020\u00032\b\b\u0002\u0010\t\u001a\u00020\n2\b\b\u0002\u0010\u000b\u001a\u00020\nH\u00c6\u0001J\u0013\u0010 \u001a\u00020!2\b\u0010\"\u001a\u0004\u0018\u00010\u0001H\u00d6\u0003J\t\u0010#\u001a\u00020\nH\u00d6\u0001J\t\u0010$\u001a\u00020\u0003H\u00d6\u0001R\u0011\u0010\u0006\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\r\u0010\u000eR\u0011\u0010\u0002\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u000f\u0010\u000eR\u0011\u0010\u0005\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0010\u0010\u000eR\u0011\u0010\u0004\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0011\u0010\u000eR\u0011\u0010\t\u001a\u00020\n\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0012\u0010\u0013R\u0011\u0010\b\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0014\u0010\u000eR\u0011\u0010\u000b\u001a\u00020\n\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0015\u0010\u0013R\u0011\u0010\u0007\u001a\u00020\u0003\u00a2\u0006\b\n\u0000\u001a\u0004\b\u0016\u0010\u000e\u00a8\u0006%"}, d2 = {"Lcom/netspeedmeter/engine/SpeedTestEngine$SpeedTestServer;", "", "id", "", "name", "location", "downloadUrl", "uploadUrl", "pingHost", "pingCount", "", "uploadBytes", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)V", "getDownloadUrl", "()Ljava/lang/String;", "getId", "getLocation", "getName", "getPingCount", "()I", "getPingHost", "getUploadBytes", "getUploadUrl", "component1", "component2", "component3", "component4", "component5", "component6", "component7", "component8", "copy", "equals", "", "other", "hashCode", "toString", "app_debug"})
     public static final class SpeedTestServer {
         @org.jetbrains.annotations.NotNull
         private final java.lang.String id = null;
@@ -347,6 +359,8 @@ public final class SpeedTestEngine {
         private final java.lang.String uploadUrl = null;
         @org.jetbrains.annotations.NotNull
         private final java.lang.String pingHost = null;
+        private final int pingCount = 0;
+        private final int uploadBytes = 0;
         
         public SpeedTestServer(@org.jetbrains.annotations.NotNull
         java.lang.String id, @org.jetbrains.annotations.NotNull
@@ -354,7 +368,7 @@ public final class SpeedTestEngine {
         java.lang.String location, @org.jetbrains.annotations.NotNull
         java.lang.String downloadUrl, @org.jetbrains.annotations.NotNull
         java.lang.String uploadUrl, @org.jetbrains.annotations.NotNull
-        java.lang.String pingHost) {
+        java.lang.String pingHost, int pingCount, int uploadBytes) {
             super();
         }
         
@@ -388,6 +402,14 @@ public final class SpeedTestEngine {
             return null;
         }
         
+        public final int getPingCount() {
+            return 0;
+        }
+        
+        public final int getUploadBytes() {
+            return 0;
+        }
+        
         @org.jetbrains.annotations.NotNull
         public final java.lang.String component1() {
             return null;
@@ -418,6 +440,14 @@ public final class SpeedTestEngine {
             return null;
         }
         
+        public final int component7() {
+            return 0;
+        }
+        
+        public final int component8() {
+            return 0;
+        }
+        
         @org.jetbrains.annotations.NotNull
         public final com.netspeedmeter.engine.SpeedTestEngine.SpeedTestServer copy(@org.jetbrains.annotations.NotNull
         java.lang.String id, @org.jetbrains.annotations.NotNull
@@ -425,7 +455,7 @@ public final class SpeedTestEngine {
         java.lang.String location, @org.jetbrains.annotations.NotNull
         java.lang.String downloadUrl, @org.jetbrains.annotations.NotNull
         java.lang.String uploadUrl, @org.jetbrains.annotations.NotNull
-        java.lang.String pingHost) {
+        java.lang.String pingHost, int pingCount, int uploadBytes) {
             return null;
         }
         

@@ -5,6 +5,7 @@ import {
   downloadDataUrl,
   renderResultShareCardDataUrl,
 } from '../utils/shareCard';
+import { shareNativeFile } from '../services/androidBridge';
 import { TiltCard } from './TiltCard';
 
 interface ShareCardModalProps {
@@ -42,11 +43,19 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   const filename = `netspeed-result-${stamp}.png`;
 
   const handleDownload = () => {
+    if (shareNativeFile(filename, dataUrl, 'image/png', true)) {
+      onNotify('Opening Android share sheet', 'success');
+      return;
+    }
     downloadDataUrl(dataUrl, filename);
     onNotify('Speed card image downloaded', 'success');
   };
 
   const handleNativeShare = async () => {
+    if (shareNativeFile(filename, dataUrl, 'image/png', true)) {
+      onNotify('Opening Android share sheet', 'success');
+      return;
+    }
     const file = await dataUrlToPngFile(dataUrl, filename);
     if (
       file &&

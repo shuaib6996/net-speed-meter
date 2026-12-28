@@ -2,7 +2,6 @@ package com.netspeedmeter
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,11 +9,14 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -24,24 +26,42 @@ import com.netspeedmeter.engine.WebViewBridge
 import com.netspeedmeter.service.NetworkMonitorService
 import com.netspeedmeter.service.OverlayService
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "NetSpeedMeter:Main"
+        private const val APP_ASSETS_HOST = "appassets.androidplatform.net"
+        private const val APP_ASSETS_ROOT = "web"
+        const val PREF_PENDING_OVERLAY_GRANT = "pending_overlay_grant"
     }
 
     private lateinit var webView: WebView
     private lateinit var webBridge: WebViewBridge
-    
-    // Overlay permission launcher
-    private val requestOverlayPermission = registerForActivityResult(
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        // Check if overlay permission was granted
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
-            startOverlayService()
+        val callback = filePathCallback ?: return@registerForActivityResult
+        filePathCallback = null
+        val uris = if (result.resultCode == RESULT_OK) {
+            result.data?.data?.let { arrayOf(it) }
+        } else {
+            null
         }
+        callback.onReceiveValue(uris)
+    }
+
+    private val requestPostNotificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        webView.evaluateJavascript(
+            "window.onPermissionResult && window.onPermissionResult('notification', $isGranted)",
+            null
+        )
+        checkPermissionStatus()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -55,26 +75,32 @@ class MainActivity : AppCompatActivity() {
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = true
         webView.settings.allowContentAccess = true
-        webView.settings.allowUniversalAccessFromFileURLs = true
 
-        // Add JavaScript interface (legacy support)
-        webView.addJavascriptInterface(LegacyJsInterface(this), "Android")
-
-        // Initialize bridge early but don't start observing until page loads
+        // Initialize bridge and register both JS interfaces before loadUrl
         webBridge = WebViewBridge(webView, lifecycleScope)
         lifecycle.addObserver(webBridge)
+        webView.addJavascriptInterface(LegacyJsInterface(this), "Android")
+        webView.addJavascriptInterface(webBridge, "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val url = request?.url ?: return super.shouldInterceptRequest(view, request)
+                if (url.host == APP_ASSETS_HOST) {
+                    return serveBundledWebAsset(url.path ?: "/")
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 Log.d(TAG, "onPageFinished: url=$url")
-                
+
                 // Start observing data now that page is ready
                 webBridge.startObserving()
-                
-                // Add secondary interface name for newer code
-                webView.addJavascriptInterface(webBridge, "AndroidBridge")
-                
+
                 // Notify web app that backend is ready
                 lifecycleScope.launch {
                     webView.evaluateJavascript("window.backendReady && window.backendReady()", null)
@@ -87,11 +113,43 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                return try {
+                    val intent = fileChooserParams?.createIntent()
+                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Exception) {
+                    filePathCallback = null
+                    false
+                }
+            }
+        }
 
-        // Load the single-page app from assets
-        Log.d(TAG, "onCreate: loading index.html")
-        webView.loadUrl("file:///android_asset/index.html")
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        // Load the bundled React PWA from local assets over virtual HTTPS origin
+        Log.d(TAG, "onCreate: loading bundled web app")
+        webView.loadUrl("https://$APP_ASSETS_HOST/")
 
         ensureCoreServicesRunning()
 
@@ -175,35 +233,6 @@ class MainActivity : AppCompatActivity() {
         checkPermissionStatus()
     }
 
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                packageName
-            )
-        } else {
-            appOps.checkOpNoThrow(
-                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                packageName
-            )
-        }
-
-        if (mode == android.app.AppOpsManager.MODE_ALLOWED) return true
-        if (mode != android.app.AppOpsManager.MODE_DEFAULT) return false
-
-        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
-        val now = System.currentTimeMillis()
-        val stats = usageStatsManager.queryUsageStats(
-            android.app.usage.UsageStatsManager.INTERVAL_DAILY,
-            now - 24 * 60 * 60 * 1000L,
-            now
-        )
-        return !stats.isNullOrEmpty()
-    }
-
     /**
      * Called by JS when user completes onboarding — start services.
      */
@@ -230,49 +259,45 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private val requestPostNotificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        webView.evaluateJavascript(
-            "window.onPermissionResult && window.onPermissionResult('notification', $isGranted)",
-            null
-        )
-        checkPermissionStatus()
-    }
-
-    private fun checkAndRequestOverlayPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            showOverlayPermissionDialog()
-        } else {
-            OverlayService.setEnabled(this, true)
-            startOverlayService()
-        }
-    }
-
     private fun startOverlayService() {
         startService(Intent(this, OverlayService::class.java))
     }
 
-    private fun showOverlayPermissionDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("Overlay Permission Required")
-            .setMessage("NetSpeed Meter needs overlay permission to show the floating speed widget.")
-            .setPositiveButton("Grant Permission") { _, _ ->
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                requestOverlayPermission.launch(intent)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     override fun onResume() {
         super.onResume()
+        syncOverlayPermissionState()
         ensureCoreServicesRunning()
         // Re-check after permission dialogs/settings, including stale completed onboarding.
         webView.postDelayed({ checkPermissionStatus() }, 300)
+    }
+
+    private fun syncOverlayPermissionState() {
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val pendingGrant = prefs.getBoolean(PREF_PENDING_OVERLAY_GRANT, false)
+        val hasOverlayPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+
+        if (pendingGrant) {
+            prefs.edit().putBoolean(PREF_PENDING_OVERLAY_GRANT, false).apply()
+            if (hasOverlayPerm) {
+                OverlayService.setEnabled(this, true)
+                SettingsManager.setOverlayEnabledPref(this, true)
+                startOverlayService()
+            } else {
+                OverlayService.setEnabled(this, false)
+                SettingsManager.setOverlayEnabledPref(this, false)
+            }
+        } else if (!hasOverlayPerm && (OverlayService.isEnabled(this) || SettingsManager.isOverlayEnabled(this))) {
+            OverlayService.setEnabled(this, false)
+            SettingsManager.setOverlayEnabledPref(this, false)
+        }
+
+        val currentEnabled = SettingsManager.isOverlayEnabled(this) && hasOverlayPerm
+        webView.post {
+            webView.evaluateJavascript(
+                "window.onOverlayStateChanged && window.onOverlayStateChanged($currentEnabled)",
+                null
+            )
+        }
     }
 
     private fun ensureCoreServicesRunning() {
@@ -288,12 +313,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+    private fun serveBundledWebAsset(rawPath: String): WebResourceResponse? {
+        var cleanPath = rawPath.trimStart('/')
+        if (cleanPath.isEmpty()) {
+            cleanPath = "index.html"
         }
+        if (cleanPath == "sw.js" || cleanPath == "registerSW.js") {
+            return WebResourceResponse(
+                "application/javascript",
+                "utf-8",
+                "/* ServiceWorker disabled in native Android WebView */\n".byteInputStream()
+            )
+        }
+        if (cleanPath.contains("..")) return null
+
+        val candidate = "$APP_ASSETS_ROOT/$cleanPath"
+        val stream = try {
+            assets.open(candidate)
+        } catch (_: Exception) {
+            if (!cleanPath.contains('.')) {
+                try {
+                    cleanPath = "index.html"
+                    assets.open("$APP_ASSETS_ROOT/index.html")
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        } ?: return null
+
+        val mimeType = when (cleanPath.substringAfterLast('.', "").lowercase()) {
+            "html" -> "text/html"
+            "js", "mjs" -> "application/javascript"
+            "css" -> "text/css"
+            "json", "webmanifest" -> "application/json"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "svg" -> "image/svg+xml"
+            "ico" -> "image/x-icon"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            else -> "application/octet-stream"
+        }
+        val encoding = if (mimeType.startsWith("text/") || mimeType == "application/javascript" || mimeType == "application/json" || mimeType == "image/svg+xml") "utf-8" else null
+        return WebResourceResponse(mimeType, encoding, stream)
     }
 
     override fun onDestroy() {
@@ -345,8 +409,10 @@ class MainActivity : AppCompatActivity() {
 
         @android.webkit.JavascriptInterface
         fun deleteSpeedEntry(entryId: String) {
+            val idLong = entryId.toLongOrNull() ?: return
+            val payload = JSONArray().put(idLong).toString()
             activity.lifecycleScope.launch {
-                activity.webBridge.deleteHistory("[$entryId]")
+                activity.webBridge.deleteHistory(payload)
             }
         }
 

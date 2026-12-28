@@ -26,7 +26,7 @@
         <item name="colorSecondaryVariant">@color/secondary_container</item>
         <item name="colorOnSecondary">@color/on_secondary</item>
         
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
+        <item name="android:statusBarColor">@color/background</item>
         
     </style>
 </resources>

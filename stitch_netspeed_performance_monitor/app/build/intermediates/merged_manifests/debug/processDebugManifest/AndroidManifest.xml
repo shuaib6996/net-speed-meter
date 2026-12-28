@@ -34,12 +34,9 @@
         android:extractNativeLibs="false"
         android:icon="@drawable/ic_launcher_custom"
         android:label="@string/app_name"
-        android:requestLegacyExternalStorage="true"
         android:roundIcon="@drawable/ic_launcher_custom"
         android:supportsRtl="true"
-        android:testOnly="true"
-        android:theme="@style/Theme.NetSpeedMeter"
-        android:usesCleartextTraffic="true" >
+        android:theme="@style/Theme.NetSpeedMeter" >
 
         <!-- Main Activity with WebView -->
         <activity
@@ -66,8 +63,7 @@
         <service
             android:name="com.netspeedmeter.service.OverlayService"
             android:enabled="true"
-            android:exported="false"
-            android:permission="android.permission.SYSTEM_ALERT_WINDOW" />
+            android:exported="false" />
 
         <!-- Boot Receiver to restart service -->
         <receiver

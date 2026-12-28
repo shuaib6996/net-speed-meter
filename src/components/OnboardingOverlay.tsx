@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TiltCard } from './TiltCard';
 import { AppIcon3D } from './Icon3D';
-
 interface OnboardingOverlayProps {
+  nativeNotification?: { needed: boolean; granted: boolean };
   onComplete: () => void;
   onSkip: () => void;
 }
@@ -17,21 +17,39 @@ function getInitialPermStatus(): PermStatus {
 }
 
 export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
+  nativeNotification,
   onComplete,
   onSkip,
 }) => {
+  const nativeAndroid = Boolean(nativeNotification);
   const [status, setStatus] = useState<PermStatus>(getInitialPermStatus);
   const completeTimerRef = useRef<number | undefined>(undefined);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const autoCompletedRef = useRef(false);
 
+  const granted = nativeAndroid
+    ? Boolean(!nativeNotification?.needed || nativeNotification?.granted)
+    : status === 'granted';
+
+  const prevNativeGrantedRef = useRef(Boolean(nativeNotification?.granted));
   useEffect(() => {
+    const isNowGranted = Boolean(nativeNotification?.granted);
+    if (nativeAndroid && !prevNativeGrantedRef.current && isNowGranted && !autoCompletedRef.current) {
+      autoCompletedRef.current = true;
+      completeTimerRef.current = window.setTimeout(() => onCompleteRef.current(), 350);
+    }
+    prevNativeGrantedRef.current = isNowGranted;
     return () => {
       if (completeTimerRef.current) window.clearTimeout(completeTimerRef.current);
     };
-  }, []);
-
-  const granted = status === 'granted';
+  }, [nativeAndroid, nativeNotification?.granted]);
 
   const handleRequestNotification = async () => {
+    if (nativeAndroid) {
+      window.Android?.requestNotificationPermission?.();
+      return;
+    }
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setStatus('unsupported');
       return;
@@ -54,20 +72,24 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
   };
 
   const statusText =
-    status === 'granted'
+    granted
       ? 'Granted'
       : status === 'denied'
         ? 'Blocked'
         : status === 'unsupported'
           ? 'Unavailable'
-          : 'Optional';
+          : nativeAndroid
+            ? 'Required'
+            : 'Optional';
 
   const statusClass =
-    status === 'granted'
+    granted
       ? 'granted'
       : status === 'denied'
         ? 'denied'
         : 'optional';
+
+  const requireNotification = Boolean(nativeAndroid && nativeNotification?.needed && !granted);
 
   return (
     <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
@@ -84,19 +106,21 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
         <div className="onboard-row">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="onboard-row-title">
-              <span>Speed Alerts</span>
+              <span>{nativeAndroid ? 'Notification Access' : 'Speed Alerts'}</span>
               <span className="meta-sep" aria-hidden="true">·</span>
               <span className={`onboard-status-text ${statusClass}`}>{statusText}</span>
             </div>
             <p className="onboard-row-desc">
-              {status === 'denied'
-                ? 'Blocked by browser settings. You can continue normally without alerts.'
-                : status === 'unsupported'
-                  ? 'Notifications are unavailable in this context. You can continue normally.'
-                  : 'Optional browser notifications while monitoring connection changes.'}
+              {nativeAndroid
+                ? 'Shows live download & upload speeds in your Android notification bar.'
+                : status === 'denied'
+                  ? 'Blocked by browser settings. You can continue normally without alerts.'
+                  : status === 'unsupported'
+                    ? 'Notifications are unavailable in this context. You can continue normally.'
+                    : 'Optional browser notifications while monitoring connection changes.'}
             </p>
           </div>
-          {status === 'prompt' && (
+          {(nativeAndroid ? !granted : status === 'prompt') && (
             <button type="button" className="btn-secondary" onClick={handleRequestNotification}>
               Allow
             </button>
@@ -104,7 +128,12 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button type="button" className="btn-primary full-width" onClick={onComplete}>
+          <button
+            type="button"
+            className="btn-primary full-width"
+            onClick={onComplete}
+            disabled={requireNotification}
+          >
             {granted ? 'Get Started' : 'Continue to Dashboard'}
           </button>
           <button type="button" className="onboard-skip-link" onClick={onSkip}>

@@ -9,16 +9,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
+import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -43,37 +47,56 @@ object SpeedTestEngine {
         val location: String,
         val downloadUrl: String,
         val uploadUrl: String,
-        val pingHost: String
+        val pingHost: String,
+        val pingCount: Int = 10,
+        val uploadBytes: Int = 8_000_000
     )
 
     val availableServers = listOf(
-        SpeedTestServer("cloudflare", "Cloudflare", "Global CDN",
+        SpeedTestServer("cloudflare", "Standard", "Cloudflare Edge",
             "https://speed.cloudflare.com/__down?bytes=25000000",
             "https://speed.cloudflare.com/__up",
-            "1.1.1.1"),
-        SpeedTestServer("google", "Google CDN", "Global",
-            "https://www.google.com/generate_204",
-            "https://www.google.com/generate_204",
-            "8.8.8.8"),
-        SpeedTestServer("netflix", "Netflix", "Global",
+            "1.1.1.1",
+            pingCount = 10,
+            uploadBytes = 8_000_000),
+        SpeedTestServer("quick", "Quick", "Cloudflare Edge",
+            "https://speed.cloudflare.com/__down?bytes=5000000",
+            "https://speed.cloudflare.com/__up",
+            "1.1.1.1",
+            pingCount = 6,
+            uploadBytes = 2_000_000),
+        SpeedTestServer("throughput", "Deep Test", "Cloudflare Edge",
             "https://speed.cloudflare.com/__down?bytes=25000000",
             "https://speed.cloudflare.com/__up",
-            "8.8.4.4"),
-        SpeedTestServer("azure", "Azure", "Global",
-            "https://speed.cloudflare.com/__down?bytes=10000000",
+            "1.0.0.1",
+            pingCount = 14,
+            uploadBytes = 8_000_000),
+        SpeedTestServer("latency", "Latency Focus", "Cloudflare Edge",
+            "https://speed.cloudflare.com/__down?bytes=5000000",
             "https://speed.cloudflare.com/__up",
-            "1.0.0.1")
+            "8.8.8.8",
+            pingCount = 20,
+            uploadBytes = 2_000_000)
     )
 
     private var selectedServer: SpeedTestServer = availableServers[0]
 
-    @Volatile
-    private var cancelled = AtomicBoolean(false)
+    private val cancelled = AtomicBoolean(false)
+    private val activeCalls: MutableList<Call> = Collections.synchronizedList(mutableListOf())
 
-    private const val PARALLEL_CONNECTIONS = 1
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private const val PARALLEL_CONNECTIONS = 2
     private const val PING_COUNT = 10
     private const val PING_TIMEOUT_MS = 2000
     private const val DOWNLOAD_WARMUP_MS = 1000L
+    private const val MAX_STAGE_DURATION_MS = 10_000L
     private const val SAMPLE_INTERVAL_MS = 500L
     private const val UPLOAD_SIZE_BYTES = 8_000_000
 
@@ -84,7 +107,12 @@ object SpeedTestEngine {
         val pingMs: Int = 0
     ) {
         fun toJson(): String {
-            return """{"stage":"$stage","progress":$progress,"currentSpeed":$currentSpeed,"pingMs":$pingMs}"""
+            return JSONObject().apply {
+                put("stage", stage)
+                put("progress", progress.toDouble())
+                put("currentSpeed", currentSpeed)
+                put("pingMs", pingMs)
+            }.toString()
         }
     }
 
@@ -101,8 +129,18 @@ object SpeedTestEngine {
         val error: String? = null
     ) {
         fun toJson(): String {
-            val errorStr = if (error != null) ",\"error\":\"$error\"" else ""
-            return """{"downloadResult":$downloadResult,"uploadResult":$uploadResult,"pingScore":$pingScore,"jitter":$jitter,"packetLoss":$packetLoss,"stabilityIndex":$stabilityIndex,"ispName":"$ispName","connectionType":"$connectionType","serverLocation":"$serverLocation"$errorStr}"""
+            return JSONObject().apply {
+                put("downloadResult", downloadResult)
+                put("uploadResult", uploadResult)
+                put("pingScore", pingScore)
+                put("jitter", jitter)
+                put("packetLoss", packetLoss)
+                put("stabilityIndex", stabilityIndex)
+                put("ispName", ispName)
+                put("connectionType", connectionType)
+                put("serverLocation", serverLocation)
+                if (error != null) put("error", error)
+            }.toString()
         }
     }
 
@@ -119,6 +157,14 @@ object SpeedTestEngine {
 
     fun cancel() {
         cancelled.set(true)
+        cancelActiveCalls()
+    }
+
+    private fun cancelActiveCalls() {
+        synchronized(activeCalls) {
+            activeCalls.forEach { it.cancel() }
+            activeCalls.clear()
+        }
     }
 
     /**
@@ -139,7 +185,7 @@ object SpeedTestEngine {
             // Stage 1: Ping & Jitter
             if (cancelled.get()) return@withContext
             onProgress(SpeedTestProgress("ping", 0.0f))
-            val pingResult = measurePingAndJitter(server.pingHost) { pingMs, progress ->
+            val pingResult = measurePingAndJitter(server.pingHost, server.pingCount) { pingMs, progress ->
                 onProgress(SpeedTestProgress("ping", progress, pingMs = pingMs))
             }
             if (cancelled.get()) return@withContext
@@ -158,7 +204,7 @@ object SpeedTestEngine {
             // Stage 3: Upload (real byte counting)
             if (cancelled.get()) return@withContext
             onProgress(SpeedTestProgress("upload", 0.0f))
-            val uploadSpeed = measureUploadSpeed(server.uploadUrl) { speed, progress ->
+            val uploadSpeed = measureUploadSpeed(server.uploadUrl, server.uploadBytes) { speed, progress ->
                 onProgress(SpeedTestProgress("upload", progress, currentSpeed = speed))
             }
             if (cancelled.get()) return@withContext
@@ -218,33 +264,44 @@ object SpeedTestEngine {
 
     /**
      * Measure ping, jitter, and packet loss using TCP socket connections.
+     * Failed attempts count toward packet loss without polluting ping/jitter stats.
      */
-    private fun measurePingAndJitter(
+    private suspend fun measurePingAndJitter(
         host: String = "8.8.8.8",
+        pingCount: Int = PING_COUNT,
         onProgress: (pingMs: Int, progress: Float) -> Unit
     ): Triple<Int, Double, Double> {
-        val pings = mutableListOf<Long>()
+        val count = pingCount.coerceAtLeast(1)
+        val successfulPings = mutableListOf<Long>()
         var failed = 0
+        var lastDisplayedPing = 0
 
-        for (i in 0 until PING_COUNT) {
+        for (i in 0 until count) {
             if (cancelled.get()) break
             try {
                 val start = System.nanoTime()
-                val socket = Socket()
-                socket.connect(InetSocketAddress(host, 53), PING_TIMEOUT_MS)
-                socket.close()
-                val duration = (System.nanoTime() - start) / 1_000_000
-                pings.add(duration)
-            } catch (e: IOException) {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, 53), PING_TIMEOUT_MS)
+                }
+                val duration = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+                successfulPings.add(duration)
+                lastDisplayedPing = duration.toInt()
+            } catch (_: IOException) {
                 failed++
-                pings.add(PING_TIMEOUT_MS.toLong())
             }
-            onProgress(pings.last().toInt(), (i + 1).toFloat() / PING_COUNT)
+            onProgress(lastDisplayedPing, (i + 1).toFloat() / count)
+            if (i < count - 1 && !cancelled.get()) {
+                delay(50L)
+            }
         }
 
-        val average = if (pings.isNotEmpty()) pings.average().roundToInt() else 999
-        val jitter = calculateJitter(pings)
-        val packetLoss = (failed.toDouble() / PING_COUNT) * 100.0
+        if (successfulPings.isEmpty() && !cancelled.get()) {
+            throw IOException("Network unreachable: ping attempts failed")
+        }
+
+        val average = if (successfulPings.isNotEmpty()) successfulPings.average().roundToInt() else 0
+        val jitter = calculateJitter(successfulPings)
+        val packetLoss = roundToTwoDecimals((failed.toDouble() / count) * 100.0)
 
         return Triple(average, jitter, packetLoss)
     }
@@ -266,11 +323,12 @@ object SpeedTestEngine {
     ): Double = coroutineScope {
         val totalBytesDownloaded = AtomicLong(0)
         val testStartTime = SystemClock.elapsedRealtime()
-        val speedSamples = mutableListOf<Double>()
+        val speedSamples = Collections.synchronizedList(mutableListOf<Double>())
+        val stageTimedOut = AtomicBoolean(false)
 
         val jobs = (1..PARALLEL_CONNECTIONS).map {
             async(Dispatchers.IO) {
-                downloadAndCount(url, totalBytesDownloaded)
+                downloadAndCount(url, totalBytesDownloaded, stageTimedOut)
             }
         }
 
@@ -278,8 +336,8 @@ object SpeedTestEngine {
             var lastReportTime = testStartTime
             var lastReportBytes = 0L
 
-            while (!cancelled.get()) {
-                kotlinx.coroutines.delay(SAMPLE_INTERVAL_MS)
+            while (!cancelled.get() && !stageTimedOut.get()) {
+                delay(SAMPLE_INTERVAL_MS)
                 val now = SystemClock.elapsedRealtime()
                 val elapsed = now - testStartTime
                 val currentTotalBytes = totalBytesDownloaded.get()
@@ -289,13 +347,18 @@ object SpeedTestEngine {
                 if (intervalMs > 0 && elapsed >= DOWNLOAD_WARMUP_MS) {
                     val speedMbps = bytesPerIntervalToMbps(intervalBytes, intervalMs)
                     if (speedMbps > 0.0) speedSamples.add(speedMbps)
-                    val progress = (elapsed.toFloat() / 10000f).coerceIn(0.05f, 0.95f)
+                    val progress = (elapsed.toFloat() / MAX_STAGE_DURATION_MS).coerceIn(0.05f, 0.95f)
                     onProgress(roundToTwoDecimals(speedMbps), progress)
                 }
 
                 lastReportTime = now
                 lastReportBytes = currentTotalBytes
 
+                if (elapsed >= MAX_STAGE_DURATION_MS) {
+                    stageTimedOut.set(true)
+                    cancelActiveCalls()
+                    break
+                }
                 if (jobs.all { it.isCompleted }) break
             }
         }
@@ -307,6 +370,9 @@ object SpeedTestEngine {
 
         val testEndTime = SystemClock.elapsedRealtime()
         val totalBytes = totalBytesDownloaded.get()
+        if (totalBytes <= 0L && !cancelled.get()) {
+            throw IOException("Download failed: no data received")
+        }
         val totalTimeMs = (testEndTime - testStartTime).coerceAtLeast(1)
 
         val measuredSpeed = if (speedSamples.isNotEmpty()) {
@@ -323,71 +389,78 @@ object SpeedTestEngine {
      * Download from URL and count bytes in a shared atomic counter.
      * This ensures we only count test traffic, not other device traffic.
      */
-    private fun downloadAndCount(url: String, bytesCounter: AtomicLong): Long {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
-
+    private fun downloadAndCount(
+        url: String,
+        bytesCounter: AtomicLong,
+        stageTimedOut: AtomicBoolean
+    ): Long {
         val request = Request.Builder()
             .url(url)
             .header("Cache-Control", "no-cache, no-store")
             .build()
 
+        val call = httpClient.newCall(request)
+        activeCalls.add(call)
         var streamBytes = 0L
         try {
-            val response = client.newCall(request).execute()
-            val body = response.body
-            if (body != null) {
-                val inputStream: InputStream = body.byteStream()
-                val buffer = ByteArray(16384) // 16KB buffer for efficiency
-                var bytesRead: Int
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    if (cancelled.get()) break
-                    streamBytes += bytesRead
-                    bytesCounter.addAndGet(bytesRead.toLong())
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "Download HTTP error: ${response.code}")
+                    return 0L
                 }
-                inputStream.close()
+                val body = response.body ?: return 0L
+                body.byteStream().use { inputStream ->
+                    val buffer = ByteArray(16384)
+                    var bytesRead: Int
+                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                        if (cancelled.get() || stageTimedOut.get()) break
+                        streamBytes += bytesRead
+                        bytesCounter.addAndGet(bytesRead.toLong())
+                    }
+                }
             }
-            response.close()
         } catch (e: IOException) {
-            Log.w(TAG, "Download stream error: ${e.message}")
+            if (!cancelled.get() && !stageTimedOut.get()) {
+                Log.w(TAG, "Download stream error: ${e.message}")
+            }
+        } finally {
+            activeCalls.remove(call)
         }
         return streamBytes
     }
 
     /**
      * Measure upload speed by sending data and counting actual bytes transmitted.
-     * Uses actual HTTP upload to the server. Does NOT use TrafficStats.
+     * Streams a reusable 16KB buffer instead of allocating 8MB in heap memory.
      */
     private suspend fun measureUploadSpeed(
         url: String,
+        targetBytes: Int = UPLOAD_SIZE_BYTES,
         onProgress: (speedMbps: Double, progress: Float) -> Unit
     ): Double = withContext(Dispatchers.IO) {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .build()
-
-        val uploadData = ByteArray(UPLOAD_SIZE_BYTES) { (it % 256).toByte() }
+        val uploadTarget = targetBytes.coerceAtLeast(65_536)
+        val chunkBuffer = ByteArray(16_384) { (it % 256).toByte() }
         val uploadStartTime = AtomicLong(0L)
         val uploadedBytes = AtomicLong(0L)
-        val speedSamples = mutableListOf<Double>()
+        val speedSamples = Collections.synchronizedList(mutableListOf<Double>())
         val requestBody = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength() = uploadData.size.toLong()
+            override fun contentLength() = -1L
 
             override fun writeTo(sink: BufferedSink) {
-                uploadStartTime.compareAndSet(0L, SystemClock.elapsedRealtime())
-                var offset = 0
+                val startMs = SystemClock.elapsedRealtime()
+                uploadStartTime.compareAndSet(0L, startMs)
+                var totalSent = 0
                 var lastReportTime = uploadStartTime.get()
                 var lastReportBytes = 0L
 
-                while (offset < uploadData.size && !cancelled.get()) {
-                    val chunkSize = minOf(16_384, uploadData.size - offset)
-                    sink.write(uploadData, offset, chunkSize)
-                    offset += chunkSize
+                while (totalSent < uploadTarget && !cancelled.get()) {
+                    val nowLoop = SystemClock.elapsedRealtime()
+                    if (nowLoop - startMs >= MAX_STAGE_DURATION_MS) break
+
+                    val chunkSize = minOf(chunkBuffer.size, uploadTarget - totalSent)
+                    sink.write(chunkBuffer, 0, chunkSize)
+                    totalSent += chunkSize
                     val total = uploadedBytes.addAndGet(chunkSize.toLong())
                     val now = SystemClock.elapsedRealtime()
                     val intervalMs = now - lastReportTime
@@ -396,7 +469,11 @@ object SpeedTestEngine {
                         val intervalBytes = total - lastReportBytes
                         val speedMbps = bytesPerIntervalToMbps(intervalBytes, intervalMs)
                         if (speedMbps > 0.0) speedSamples.add(speedMbps)
-                        onProgress(roundToTwoDecimals(speedMbps), (total.toFloat() / uploadData.size).coerceIn(0.05f, 0.95f))
+                        val progress = maxOf(
+                            total.toFloat() / uploadTarget,
+                            (now - startMs).toFloat() / MAX_STAGE_DURATION_MS
+                        ).coerceIn(0.05f, 0.95f)
+                        onProgress(roundToTwoDecimals(speedMbps), progress)
                         lastReportTime = now
                         lastReportBytes = total
                     }
@@ -411,9 +488,16 @@ object SpeedTestEngine {
             .header("Cache-Control", "no-cache, no-store")
             .build()
 
+        val call = httpClient.newCall(request)
+        activeCalls.add(call)
         try {
-            val response = client.newCall(request).execute()
-            response.close()
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "Upload HTTP error: ${response.code}")
+                    onProgress(0.0, 1.0f)
+                    return@withContext 0.0
+                }
+            }
 
             val endTime = SystemClock.elapsedRealtime()
             val startTime = uploadStartTime.get().takeIf { it > 0L } ?: endTime
@@ -430,9 +514,13 @@ object SpeedTestEngine {
             roundToTwoDecimals(measuredSpeed.coerceAtLeast(0.0))
 
         } catch (e: IOException) {
-            Log.e(TAG, "Upload failed: ${e.message}")
+            if (!cancelled.get()) {
+                Log.e(TAG, "Upload failed: ${e.message}")
+            }
             onProgress(0.0, 1.0f)
             0.0
+        } finally {
+            activeCalls.remove(call)
         }
     }
 

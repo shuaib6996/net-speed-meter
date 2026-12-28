@@ -52,6 +52,16 @@ import {
   exportTestHistoryCSV,
   importBackupJSON,
 } from './services/backup';
+import {
+  convertNativeUsageMbToBytes,
+  getNativeBridge,
+  isNativeAndroid,
+  loadNativeSettings,
+  NativePermissionStatus,
+  normalizeSpeedUnit,
+  parseBridgePayload,
+} from './services/androidBridge';
+import { convertToKbps } from './utils/formatters';
 
 const MAX_GRAPH_POINTS = 80;
 
@@ -119,13 +129,22 @@ const NAV_ITEMS: Array<{ id: PanelId; label: string; shortLabel: string }> = [
 ];
 
 export function App() {
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const nativeMode = isNativeAndroid();
+  const [settings, setSettings] = useState<AppSettings>(() =>
+    nativeMode ? loadNativeSettings(loadSettings()) : loadSettings()
+  );
   const [isMonitoringActive, setIsMonitoringActive] = useState<boolean>(() => {
-    const initial = loadSettings();
-    return initial.serviceEnabled && initial.autoStart;
+    const initial = nativeMode ? loadNativeSettings(loadSettings()) : loadSettings();
+    return initial.serviceEnabled && (nativeMode || initial.autoStart);
   });
   const [activePanel, setActivePanel] = useState<PanelId>('panelHome');
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !loadSettings().onboardingComplete);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() =>
+    nativeMode ? false : !loadSettings().onboardingComplete
+  );
+  const [nativeNotifPerm, setNativeNotifPerm] = useState<{
+    needed: boolean;
+    granted: boolean;
+  }>({ needed: nativeMode, granted: !nativeMode });
 
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo>(() => ({
     connectionType: detectConnectionType(),
@@ -190,6 +209,16 @@ export function App() {
   }, [settings.darkMode]);
 
   const refreshAllData = useCallback(async (forceGeoRefresh: boolean = false) => {
+    const bridge = getNativeBridge();
+    if (bridge) {
+      bridge.getCurrentSpeed?.();
+      bridge.getDataUsage?.();
+      bridge.getDataUsageHistory?.(180);
+      bridge.getHistory?.();
+      bridge.getNetworkInfo?.();
+      return;
+    }
+
     const info = await fetchNetworkInfo(forceGeoRefresh);
     setNetworkInfo(info);
     setTodayUsage(getTodayDataUsage());
@@ -207,10 +236,128 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void fetchNetworkInfo().then(setNetworkInfo);
-  }, []);
+    const bridge = getNativeBridge();
+    if (!bridge) {
+      void fetchNetworkInfo().then(setNetworkInfo);
+      return;
+    }
+
+    window.onSpeedUpdate = (raw) => {
+      const s = parseBridgePayload<{
+        downloadSpeed?: number;
+        uploadSpeed?: number;
+        ping?: number;
+        unit?: string;
+      }>(raw);
+      if (!s) return;
+      const unit = normalizeSpeedUnit(s.unit);
+      setLiveSpeed({
+        downloadSpeed: convertToKbps(s.downloadSpeed || 0, unit),
+        uploadSpeed: convertToKbps(s.uploadSpeed || 0, unit),
+        ping: s.ping || 0,
+        unit: 'kbps',
+      });
+    };
+
+    window.onDataUsageResult = (raw) => {
+      const u = parseBridgePayload<{
+        mobileData?: number;
+        wifiData?: number;
+        totalData?: number;
+        date?: string;
+      }>(raw);
+      if (!u) return;
+      setTodayUsage(convertNativeUsageMbToBytes(u));
+    };
+    window.onDataUsageUpdate = window.onDataUsageResult;
+
+    window.onDataUsageHistory = (raw) => {
+      const rows = parseBridgePayload<DataUsageEntity[]>(raw);
+      if (Array.isArray(rows)) setDataUsage(rows);
+    };
+
+    window.onHistoryResult = (raw) => {
+      const rows = parseBridgePayload<SpeedTestHistoryEntity[]>(raw);
+      if (!Array.isArray(rows)) return;
+      setTestHistory(
+        rows.map((item, idx) => ({
+          ...item,
+          id: item.id || item.timestamp || idx + 1,
+        }))
+      );
+    };
+
+    window.onNetworkInfo = (raw) => {
+      const info = parseBridgePayload<NetworkInfo>(raw);
+      if (!info) return;
+      setNetworkInfo((prev) => ({
+        connectionType: info.connectionType || prev.connectionType,
+        signalStrength: info.signalStrength || prev.signalStrength,
+        ispName: info.ispName || prev.ispName,
+        serverLocation: info.serverLocation || prev.serverLocation,
+        externalIp: info.externalIp || prev.externalIp,
+      }));
+    };
+
+    window.onOverlayStateChanged = (enabled) => {
+      setSettings((prev) => updateSetting('overlayEnabled', Boolean(enabled)));
+    };
+
+    window.onHistoryCleared = () => {
+      setTestHistory([]);
+      setDataUsage([]);
+      setTodayUsage({
+        date: new Date().toISOString().slice(0, 10),
+        mobileData: 0,
+        wifiData: 0,
+        totalData: 0,
+      });
+      showToast('All history cleared', 'success');
+    };
+
+    window.onMonitorRestarted = () => {
+      showToast('Monitor restarted', 'success');
+      void refreshAllData(true);
+    };
+
+    window.onPermissionStatus = (raw) => {
+      const status = parseBridgePayload<NativePermissionStatus>(raw);
+      if (!status) return;
+      const needed = Boolean(status.notification?.needed);
+      const granted = Boolean(status.notification?.granted);
+      setNativeNotifPerm({ needed, granted });
+      const notifBlocked = needed && !granted;
+      setShowOnboarding(!status.onboardingComplete || notifBlocked);
+      if (status.onboardingComplete && !notifBlocked) {
+        void refreshAllData(false);
+      }
+    };
+
+    window.onPermissionResult = (type, granted) => {
+      if (type === 'notification') {
+        setNativeNotifPerm((prev) => ({ ...prev, granted }));
+      }
+    };
+
+    window.onOnboardingComplete = () => {
+      setSettings((prev) => updateSetting('onboardingComplete', true));
+      setShowOnboarding(false);
+      void refreshAllData(true);
+    };
+
+    window.backendReady = () => {
+      setSettings((prev) => loadNativeSettings(prev));
+      void refreshAllData(false);
+      window.Android?.checkPermissionStatus?.();
+    };
+
+    setSettings((prev) => loadNativeSettings(prev));
+    void refreshAllData(false);
+    window.Android?.checkPermissionStatus?.();
+  }, [refreshAllData, showToast]);
 
   useEffect(() => {
+    if (nativeMode) return;
     if (!settings.serviceEnabled || !isMonitoringActive) return;
     const poll = () => {
       const connType = detectConnectionType();
@@ -232,10 +379,21 @@ export function App() {
     poll();
     const intervalId = window.setInterval(poll, 3000);
     return () => window.clearInterval(intervalId);
-  }, [settings.serviceEnabled, isMonitoringActive, isTesting]);
+  }, [nativeMode, settings.serviceEnabled, isMonitoringActive, isTesting]);
 
   const switchPanel = (panel: PanelId) => {
     setActivePanel(panel);
+    const bridge = getNativeBridge();
+    if (bridge) {
+      if (panel === 'panelHome') {
+        bridge.getDataUsage?.();
+        bridge.getHistory?.();
+      } else if (panel === 'panelHistory') {
+        bridge.getHistory?.();
+        bridge.getDataUsageHistory?.(180);
+      }
+      return;
+    }
     if (panel === 'panelHome') {
       setTodayUsage(getTodayDataUsage());
       setTestHistory(getTestHistory());
@@ -247,6 +405,19 @@ export function App() {
 
   const handleToggleSetting = (key: keyof AppSettings) => {
     const nextVal = !settings[key];
+    const bridge = getNativeBridge();
+    if (bridge) {
+      if (key === 'overlayEnabled') {
+        bridge.toggleOverlay?.(Boolean(nextVal));
+        return;
+      }
+      if (key === 'serviceEnabled') {
+        bridge.toggleService?.(Boolean(nextVal));
+      } else if (key === 'autoStart' || key === 'darkMode' || key === 'dataSaver') {
+        bridge.saveSettings?.(key, String(nextVal));
+      }
+    }
+
     const next = updateSetting(key, nextVal as never);
     setSettings(next);
     if (key === 'serviceEnabled') {
@@ -259,6 +430,7 @@ export function App() {
   const handleUnitChange = (unit: SpeedUnit) => {
     const next = updateSetting('unitPreference', unit);
     setSettings(next);
+    getNativeBridge()?.saveSettings?.('unitPreference', unit);
   };
 
   const handleDataLimitChange = (bytes: number) => {
@@ -306,21 +478,32 @@ export function App() {
   const handleSelectServer = (id: string) => {
     const next = updateSetting('selectedServerId', id);
     setSettings(next);
+    getNativeBridge()?.selectServer?.(id);
   };
 
   const handleRestartMonitor = () => {
     const next = updateSetting('serviceEnabled', true);
     setSettings(next);
     setIsMonitoringActive(true);
-    void refreshAllData(true);
-    showToast('Monitor restarted', 'success');
+    const bridge = getNativeBridge();
+    if (bridge?.restartMonitorService) {
+      bridge.restartMonitorService();
+    } else {
+      bridge?.toggleService?.(true);
+      void refreshAllData(true);
+      showToast('Monitor restarted', 'success');
+    }
   };
 
   const handleCompleteOnboarding = () => {
     const next = updateSetting('onboardingComplete', true);
     setSettings(next);
     setShowOnboarding(false);
-    void refreshAllData(true);
+    if (window.Android?.completeOnboarding) {
+      window.Android.completeOnboarding();
+    } else {
+      void refreshAllData(true);
+    }
   };
 
   const handleSkipOnboarding = () => {
@@ -344,6 +527,89 @@ export function App() {
     setStage('ping');
     setIsTesting(true);
     setProgress({ stage: 'ping', progress: 0, pingMs: 0 });
+
+    const bridge = getNativeBridge();
+    if (bridge?.startSpeedTest) {
+      window.onSpeedTestProgress = (raw) => {
+        const p = parseBridgePayload<SpeedTestProgress>(raw);
+        if (!p) return;
+        const prevStage = lastStageRef.current;
+        lastStageRef.current = p.stage;
+        setStage(p.stage);
+        setProgress(p);
+
+        if (p.stage === 'download' || p.stage === 'upload') {
+          const spd = p.currentSpeed ?? 0;
+          if (prevStage !== p.stage) {
+            setGraphPoints([spd]);
+          } else {
+            setGraphPoints((prev) => [...prev, spd].slice(-MAX_GRAPH_POINTS));
+          }
+          setLiveSpeed((prev) => ({
+            ...prev,
+            downloadSpeed: p.stage === 'download' ? spd * 1000 : prev.downloadSpeed,
+            uploadSpeed:
+              p.stage === 'download' && prevStage !== 'download'
+                ? 0
+                : p.stage === 'upload'
+                  ? spd * 1000
+                  : prev.uploadSpeed,
+            unit: 'kbps',
+          }));
+        } else if (p.stage === 'ping' && p.pingMs) {
+          setLiveSpeed((prev) => ({ ...prev, ping: p.pingMs || prev.ping }));
+        }
+      };
+
+      window.onSpeedTestResult = (raw) => {
+        const res = parseBridgePayload<SpeedTestResult>(raw);
+        lastStageRef.current = 'complete';
+        setIsTesting(false);
+        if (!res) return;
+
+        if (res.error) {
+          setTestError(res.error);
+          setStage('idle');
+          setProgress(null);
+          setGraphPoints([]);
+          setLiveSpeed(preTestLiveSpeedRef.current);
+          return;
+        }
+        setLastResult(res);
+        setStage('complete');
+        setLiveSpeed({
+          downloadSpeed: res.downloadResult * 1000,
+          uploadSpeed: res.uploadResult * 1000,
+          ping: res.pingScore,
+          unit: 'kbps',
+        });
+        setNetworkInfo((prev) => ({
+          ...prev,
+          ispName: res.ispName || prev.ispName,
+          connectionType: res.connectionType || prev.connectionType,
+          serverLocation: res.serverLocation || prev.serverLocation,
+        }));
+        bridge.getHistory?.();
+        bridge.getDataUsage?.();
+        bridge.getDataUsageHistory?.(180);
+        if (activePanelRef.current === 'panelHome') {
+          setShowResultModal(true);
+        }
+      };
+
+      window.onSpeedTestCancelled = () => {
+        lastStageRef.current = 'idle';
+        setIsTesting(false);
+        setStage('idle');
+        setProgress(null);
+        setGraphPoints([]);
+        setLiveSpeed(preTestLiveSpeedRef.current);
+      };
+
+      bridge.selectServer?.(settings.selectedServerId);
+      bridge.startSpeedTest();
+      return;
+    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -447,6 +713,11 @@ export function App() {
   };
 
   const handleCancelTest = () => {
+    const bridge = getNativeBridge();
+    if (bridge?.cancelSpeedTest) {
+      bridge.cancelSpeedTest();
+      return;
+    }
     abortControllerRef.current?.abort();
   };
 
@@ -469,8 +740,18 @@ export function App() {
           : `Delete ${ids.length} selected items?`,
       confirmLabel: 'Delete',
       action: () => {
-        deleteTestHistoryByIds(ids);
-        setTestHistory(getTestHistory());
+        const bridge = getNativeBridge();
+        if (bridge?.deleteHistory) {
+          const idSet = new Set(ids);
+          const timestamps = testHistory
+            .filter((item) => idSet.has(item.id))
+            .map((item) => item.timestamp);
+          bridge.deleteHistory(JSON.stringify(timestamps));
+          setTestHistory((prev) => prev.filter((item) => !idSet.has(item.id)));
+        } else {
+          deleteTestHistoryByIds(ids);
+          setTestHistory(getTestHistory());
+        }
         setPendingConfirm(null);
         showToast('History deleted', 'success');
       },
@@ -486,8 +767,17 @@ export function App() {
           : `Delete ${dates.length} selected usage entries?`,
       confirmLabel: 'Delete',
       action: () => {
-        deleteDataUsageByDates(dates);
-        syncUsageState();
+        const bridge = getNativeBridge();
+        if (bridge?.deleteDataUsageHistory) {
+          bridge.deleteDataUsageHistory(JSON.stringify(dates));
+          const dateSet = new Set(dates);
+          setDataUsage((prev) => prev.filter((row) => !dateSet.has(row.date)));
+          bridge.getDataUsage?.();
+          bridge.getDataUsageHistory?.(180);
+        } else {
+          deleteDataUsageByDates(dates);
+          syncUsageState();
+        }
         setPendingConfirm(null);
         showToast('Data usage deleted', 'success');
       },
@@ -501,7 +791,13 @@ export function App() {
         'Are you sure you want to permanently delete all data usage and test history? This cannot be undone.',
       confirmLabel: 'Reset All',
       action: () => {
-        clearAllData();
+        const bridge = getNativeBridge();
+        if (bridge?.clearAllHistory) {
+          bridge.clearAllHistory();
+        } else {
+          clearAllData();
+          showToast('All history cleared', 'success');
+        }
         setTestHistory([]);
         setDataUsage([]);
         setTodayUsage(getTodayDataUsage());
@@ -510,15 +806,16 @@ export function App() {
         setProgress(null);
         setStage('idle');
         setTestError(null);
-        const est = estimateLiveBrowserMetrics();
-        setLiveSpeed({
-          downloadSpeed: est.downloadKbps,
-          uploadSpeed: est.uploadKbps,
-          ping: est.pingMs,
-          unit: 'kbps',
-        });
+        if (!bridge) {
+          const est = estimateLiveBrowserMetrics();
+          setLiveSpeed({
+            downloadSpeed: est.downloadKbps,
+            uploadSpeed: est.uploadKbps,
+            ping: est.pingMs,
+            unit: 'kbps',
+          });
+        }
         setPendingConfirm(null);
-        showToast('All history cleared', 'success');
       },
     });
   };
@@ -527,6 +824,7 @@ export function App() {
     <>
       {showOnboarding && (
         <OnboardingOverlay
+          nativeNotification={nativeMode ? nativeNotifPerm : undefined}
           onComplete={handleCompleteOnboarding}
           onSkip={handleSkipOnboarding}
         />
@@ -535,7 +833,7 @@ export function App() {
       <NetworkBackground networkType={networkInfo.connectionType} />
       <OfflineBanner />
 
-      {settings.overlayEnabled && (
+      {settings.overlayEnabled && !nativeMode && (
         <SpeedOverlayPill
           liveSpeed={liveSpeed}
           displayUnit={settings.unitPreference}

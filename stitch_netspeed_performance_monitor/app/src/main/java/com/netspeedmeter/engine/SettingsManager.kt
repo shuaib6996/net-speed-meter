@@ -17,15 +17,15 @@ object SettingsManager {
     private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
     private const val KEY_SERVICE_ENABLED = "service_enabled"
     private const val KEY_DARK_MODE = "dark_mode"
-    private const val KEY_UNIT_PREFERENCE = "unit_preference" // "KBPS" or "MBPS"
+    private const val KEY_UNIT_PREFERENCE = "unit_preference" // "kbps", "Mbps", or "MB/s"
     private const val KEY_AUTO_START = "auto_start"
     private const val KEY_DATA_SAVER = "data_saver"
 
     // Default values
-    private const val DEFAULT_OVERLAY_ENABLED = true
+    private const val DEFAULT_OVERLAY_ENABLED = false
     private const val DEFAULT_SERVICE_ENABLED = true
     private const val DEFAULT_DARK_MODE = true
-    private const val DEFAULT_UNIT_PREFERENCE = "MBPS"
+    private const val DEFAULT_UNIT_PREFERENCE = "kbps"
     private const val DEFAULT_AUTO_START = true
     private const val DEFAULT_DATA_SAVER = false
 
@@ -37,6 +37,11 @@ object SettingsManager {
         getPrefs(context).getBoolean(KEY_OVERLAY_ENABLED, DEFAULT_OVERLAY_ENABLED)
 
     fun setOverlayEnabled(context: Context, enabled: Boolean) {
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+            getPrefs(context).edit().putBoolean(KEY_OVERLAY_ENABLED, false).apply()
+            OverlayService.setEnabled(context, false)
+            return
+        }
         getPrefs(context).edit().putBoolean(KEY_OVERLAY_ENABLED, enabled).apply()
         OverlayService.setEnabled(context, enabled)
         if (enabled) {
@@ -79,11 +84,20 @@ object SettingsManager {
     }
 
     // Unit preference
+    fun normalizeUnitPreference(unit: String?): String {
+        return when (unit?.trim()?.lowercase()) {
+            "mbps" -> "Mbps"
+            "mb/s" -> "MB/s"
+            "kbps" -> "kbps"
+            else -> DEFAULT_UNIT_PREFERENCE
+        }
+    }
+
     fun getUnitPreference(context: Context): String =
-        getPrefs(context).getString(KEY_UNIT_PREFERENCE, DEFAULT_UNIT_PREFERENCE) ?: DEFAULT_UNIT_PREFERENCE
+        normalizeUnitPreference(getPrefs(context).getString(KEY_UNIT_PREFERENCE, DEFAULT_UNIT_PREFERENCE))
 
     fun setUnitPreference(context: Context, unit: String) {
-        getPrefs(context).edit().putString(KEY_UNIT_PREFERENCE, unit).apply()
+        getPrefs(context).edit().putString(KEY_UNIT_PREFERENCE, normalizeUnitPreference(unit)).apply()
     }
 
     // Auto start on boot

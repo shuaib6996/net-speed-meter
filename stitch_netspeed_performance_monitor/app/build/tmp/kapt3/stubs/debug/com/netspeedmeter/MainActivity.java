@@ -1,13 +1,21 @@
 package com.netspeedmeter;
 
-@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000B\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u000e\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u0002\n\u0002\b\u0004\n\u0002\u0010\u000b\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0002\b\t\u0018\u0000 \u001e2\u00020\u0001:\u0002\u001e\u001fB\u0005\u00a2\u0006\u0002\u0010\u0002J\b\u0010\r\u001a\u00020\u000eH\u0002J\b\u0010\u000f\u001a\u00020\u000eH\u0007J\u0006\u0010\u0010\u001a\u00020\u000eJ\b\u0010\u0011\u001a\u00020\u000eH\u0002J\b\u0010\u0012\u001a\u00020\u0013H\u0002J\b\u0010\u0014\u001a\u00020\u000eH\u0016J\u0012\u0010\u0015\u001a\u00020\u000e2\b\u0010\u0016\u001a\u0004\u0018\u00010\u0017H\u0015J\b\u0010\u0018\u001a\u00020\u000eH\u0014J\b\u0010\u0019\u001a\u00020\u000eH\u0014J\u0006\u0010\u001a\u001a\u00020\u000eJ\u0006\u0010\u001b\u001a\u00020\u000eJ\b\u0010\u001c\u001a\u00020\u000eH\u0002J\b\u0010\u001d\u001a\u00020\u000eH\u0002R\u001c\u0010\u0003\u001a\u0010\u0012\f\u0012\n \u0006*\u0004\u0018\u00010\u00050\u00050\u0004X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u001c\u0010\u0007\u001a\u0010\u0012\f\u0012\n \u0006*\u0004\u0018\u00010\b0\b0\u0004X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u000e\u0010\t\u001a\u00020\nX\u0082.\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u000b\u001a\u00020\fX\u0082.\u00a2\u0006\u0002\n\u0000\u00a8\u0006 "}, d2 = {"Lcom/netspeedmeter/MainActivity;", "Landroidx/appcompat/app/AppCompatActivity;", "()V", "requestOverlayPermission", "Landroidx/activity/result/ActivityResultLauncher;", "Landroid/content/Intent;", "kotlin.jvm.PlatformType", "requestPostNotificationPermission", "", "webBridge", "Lcom/netspeedmeter/engine/WebViewBridge;", "webView", "Landroid/webkit/WebView;", "checkAndRequestOverlayPermission", "", "checkPermissionStatus", "completeOnboarding", "ensureCoreServicesRunning", "hasUsageStatsPermission", "", "onBackPressed", "onCreate", "savedInstanceState", "Landroid/os/Bundle;", "onDestroy", "onResume", "requestNotificationPermission", "requestUsageStatsPermission", "showOverlayPermissionDialog", "startOverlayService", "Companion", "LegacyJsInterface", "app_debug"})
+@kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000P\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\u0010\u0011\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u000e\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u0002\n\u0002\b\u0004\n\u0002\u0018\u0002\n\u0002\b\u0005\n\u0002\u0018\u0002\n\u0002\b\u0006\u0018\u0000 !2\u00020\u0001:\u0002!\"B\u0005\u00a2\u0006\u0002\u0010\u0002J\b\u0010\u0011\u001a\u00020\u0012H\u0007J\u0006\u0010\u0013\u001a\u00020\u0012J\b\u0010\u0014\u001a\u00020\u0012H\u0002J\u0012\u0010\u0015\u001a\u00020\u00122\b\u0010\u0016\u001a\u0004\u0018\u00010\u0017H\u0015J\b\u0010\u0018\u001a\u00020\u0012H\u0014J\b\u0010\u0019\u001a\u00020\u0012H\u0014J\u0006\u0010\u001a\u001a\u00020\u0012J\u0006\u0010\u001b\u001a\u00020\u0012J\u0012\u0010\u001c\u001a\u0004\u0018\u00010\u001d2\u0006\u0010\u001e\u001a\u00020\fH\u0002J\b\u0010\u001f\u001a\u00020\u0012H\u0002J\b\u0010 \u001a\u00020\u0012H\u0002R\u001c\u0010\u0003\u001a\u0010\u0012\f\u0012\n \u0006*\u0004\u0018\u00010\u00050\u00050\u0004X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u001c\u0010\u0007\u001a\u0010\u0012\n\u0012\b\u0012\u0004\u0012\u00020\n0\t\u0018\u00010\bX\u0082\u000e\u00a2\u0006\u0002\n\u0000R\u001c\u0010\u000b\u001a\u0010\u0012\f\u0012\n \u0006*\u0004\u0018\u00010\f0\f0\u0004X\u0082\u0004\u00a2\u0006\u0002\n\u0000R\u000e\u0010\r\u001a\u00020\u000eX\u0082.\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u000f\u001a\u00020\u0010X\u0082.\u00a2\u0006\u0002\n\u0000\u00a8\u0006#"}, d2 = {"Lcom/netspeedmeter/MainActivity;", "Landroidx/appcompat/app/AppCompatActivity;", "()V", "fileChooserLauncher", "Landroidx/activity/result/ActivityResultLauncher;", "Landroid/content/Intent;", "kotlin.jvm.PlatformType", "filePathCallback", "Landroid/webkit/ValueCallback;", "", "Landroid/net/Uri;", "requestPostNotificationPermission", "", "webBridge", "Lcom/netspeedmeter/engine/WebViewBridge;", "webView", "Landroid/webkit/WebView;", "checkPermissionStatus", "", "completeOnboarding", "ensureCoreServicesRunning", "onCreate", "savedInstanceState", "Landroid/os/Bundle;", "onDestroy", "onResume", "requestNotificationPermission", "requestUsageStatsPermission", "serveBundledWebAsset", "Landroid/webkit/WebResourceResponse;", "rawPath", "startOverlayService", "syncOverlayPermissionState", "Companion", "LegacyJsInterface", "app_debug"})
 public final class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     @org.jetbrains.annotations.NotNull
     private static final java.lang.String TAG = "NetSpeedMeter:Main";
+    @org.jetbrains.annotations.NotNull
+    private static final java.lang.String APP_ASSETS_HOST = "appassets.androidplatform.net";
+    @org.jetbrains.annotations.NotNull
+    private static final java.lang.String APP_ASSETS_ROOT = "web";
+    @org.jetbrains.annotations.NotNull
+    public static final java.lang.String PREF_PENDING_OVERLAY_GRANT = "pending_overlay_grant";
     private android.webkit.WebView webView;
     private com.netspeedmeter.engine.WebViewBridge webBridge;
+    @org.jetbrains.annotations.Nullable
+    private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
     @org.jetbrains.annotations.NotNull
-    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> requestOverlayPermission = null;
+    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> fileChooserLauncher = null;
     @org.jetbrains.annotations.NotNull
     private final androidx.activity.result.ActivityResultLauncher<java.lang.String> requestPostNotificationPermission = null;
     @org.jetbrains.annotations.NotNull
@@ -44,41 +52,34 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     public final void requestUsageStatsPermission() {
     }
     
-    private final boolean hasUsageStatsPermission() {
-        return false;
-    }
-    
     /**
      * Called by JS when user completes onboarding — start services.
      */
     public final void completeOnboarding() {
     }
     
-    private final void checkAndRequestOverlayPermission() {
-    }
-    
     private final void startOverlayService() {
-    }
-    
-    private final void showOverlayPermissionDialog() {
     }
     
     @java.lang.Override
     protected void onResume() {
     }
     
+    private final void syncOverlayPermissionState() {
+    }
+    
     private final void ensureCoreServicesRunning() {
     }
     
-    @java.lang.Override
-    public void onBackPressed() {
+    private final android.webkit.WebResourceResponse serveBundledWebAsset(java.lang.String rawPath) {
+        return null;
     }
     
     @java.lang.Override
     protected void onDestroy() {
     }
     
-    @kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\u0012\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\u000e\n\u0000\b\u0086\u0003\u0018\u00002\u00020\u0001B\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002R\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000\u00a8\u0006\u0005"}, d2 = {"Lcom/netspeedmeter/MainActivity$Companion;", "", "()V", "TAG", "", "app_debug"})
+    @kotlin.Metadata(mv = {1, 9, 0}, k = 1, xi = 48, d1 = {"\u0000\u0014\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0002\n\u0002\u0010\u000e\n\u0002\b\u0004\b\u0086\u0003\u0018\u00002\u00020\u0001B\u0007\b\u0002\u00a2\u0006\u0002\u0010\u0002R\u000e\u0010\u0003\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0005\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0006\u001a\u00020\u0004X\u0086T\u00a2\u0006\u0002\n\u0000R\u000e\u0010\u0007\u001a\u00020\u0004X\u0082T\u00a2\u0006\u0002\n\u0000\u00a8\u0006\b"}, d2 = {"Lcom/netspeedmeter/MainActivity$Companion;", "", "()V", "APP_ASSETS_HOST", "", "APP_ASSETS_ROOT", "PREF_PENDING_OVERLAY_GRANT", "TAG", "app_debug"})
     public static final class Companion {
         
         private Companion() {

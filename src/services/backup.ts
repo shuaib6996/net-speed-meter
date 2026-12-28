@@ -9,6 +9,7 @@ import {
   mergeTestHistory,
   saveSettings,
 } from './storage';
+import { shareNativeFile } from './androidBridge';
 
 export interface NetSpeedBackupPayload {
   app: 'NetSpeed Meter';
@@ -19,7 +20,11 @@ export interface NetSpeedBackupPayload {
   dataUsage: DataUsageEntity[];
 }
 
-function triggerDownload(blob: Blob, filename: string): void {
+function triggerDownload(textContent: string, mimeType: string, filename: string): void {
+  if (shareNativeFile(filename, textContent, mimeType, false)) {
+    return;
+  }
+  const blob = new Blob([textContent], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -75,9 +80,8 @@ export function exportTestHistoryCSV(history: SpeedTestHistoryEntity[]): void {
   });
 
   const csv = [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const stamp = new Date().toISOString().slice(0, 10);
-  triggerDownload(blob, `netspeed-history-${stamp}.csv`);
+  triggerDownload(csv, 'text/csv;charset=utf-8;', `netspeed-history-${stamp}.csv`);
 }
 
 export function exportBackupJSON(
@@ -93,11 +97,9 @@ export function exportBackupJSON(
     testHistory,
     dataUsage,
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: 'application/json;charset=utf-8;',
-  });
+  const jsonText = JSON.stringify(payload, null, 2);
   const stamp = new Date().toISOString().slice(0, 10);
-  triggerDownload(blob, `netspeed-backup-${stamp}.json`);
+  triggerDownload(jsonText, 'application/json;charset=utf-8;', `netspeed-backup-${stamp}.json`);
 }
 
 export interface ImportSummary {

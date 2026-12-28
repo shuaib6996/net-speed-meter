@@ -23,10 +23,18 @@ object NetworkInfoProvider {
         val connectionType: String,
         val externalIp: String,
         val serverLocation: String,
-        val networkTypeIcon: String // material icon name
+        val networkTypeIcon: String, // material icon name
+        val signalStrength: String = "--"
     ) {
         fun toJson(): String {
-            return """{"ispName":"$ispName","connectionType":"$connectionType","externalIp":"$externalIp","serverLocation":"$serverLocation","networkTypeIcon":"$networkTypeIcon"}"""
+            return JSONObject().apply {
+                put("ispName", ispName)
+                put("connectionType", connectionType)
+                put("externalIp", externalIp)
+                put("serverLocation", serverLocation)
+                put("networkTypeIcon", networkTypeIcon)
+                put("signalStrength", signalStrength)
+            }.toString()
         }
     }
 
@@ -41,8 +49,9 @@ object NetworkInfoProvider {
      */
     suspend fun fetch(context: Context): NetworkInfo = withContext(Dispatchers.IO) {
         val connectionType = detectConnectionType(context)
-        val ispName = detectIspName(context)
+        var ispName = detectIspName(context)
         val icon = getNetworkIcon(connectionType)
+        val signalStrength = detectSignalStrength(context, connectionType)
 
         // Fetch external IP and location from public APIs
         var externalIp = "Unknown"
@@ -52,43 +61,46 @@ object NetworkInfoProvider {
             val ipRequest = Request.Builder()
                 .url("https://api.ipify.org?format=json")
                 .build()
-            val ipResponse = client.newCall(ipRequest).execute()
-            val ipBody = ipResponse.body?.string()
-            if (ipBody != null) {
-                externalIp = JSONObject(ipBody).optString("ip", "Unknown")
+            client.newCall(ipRequest).execute().use { ipResponse ->
+                val ipBody = ipResponse.body?.string()
+                if (ipResponse.isSuccessful && ipBody != null) {
+                    externalIp = JSONObject(ipBody).optString("ip", "Unknown")
+                }
             }
         } catch (_: Exception) {
             // IP lookup failed, use fallback
         }
 
         try {
+            val locUrl = if (externalIp != "Unknown") {
+                "https://ipapi.co/$externalIp/json/"
+            } else {
+                "https://ipapi.co/json/"
+            }
             val locRequest = Request.Builder()
-                .url("https://ipapi.co/$externalIp/json/")
+                .url(locUrl)
                 .build()
-            val locResponse = client.newCall(locRequest).execute()
-            val locBody = locResponse.body?.string()
-            if (locBody != null) {
-                val json = JSONObject(locBody)
-                val city = json.optString("city", "")
-                val country = json.optString("country_name", "")
-                serverLocation = if (city.isNotEmpty() && country.isNotEmpty()) {
-                    "$city, $country"
-                } else if (country.isNotEmpty()) {
-                    country
-                } else {
-                    "Unknown"
-                }
-                // Use ISP from ipapi if available and device ISP is unknown
-                if (ispName == "Unknown") {
-                    val org = json.optString("org", "")
-                    if (org.isNotEmpty()) {
-                        return@withContext NetworkInfo(
-                            ispName = org,
-                            connectionType = connectionType,
-                            externalIp = externalIp,
-                            serverLocation = serverLocation,
-                            networkTypeIcon = icon
-                        )
+            client.newCall(locRequest).execute().use { locResponse ->
+                val locBody = locResponse.body?.string()
+                if (locResponse.isSuccessful && locBody != null) {
+                    val json = JSONObject(locBody)
+                    if (externalIp == "Unknown") {
+                        externalIp = json.optString("ip", "Unknown")
+                    }
+                    val city = json.optString("city", "")
+                    val country = json.optString("country_name", "")
+                    serverLocation = if (city.isNotEmpty() && country.isNotEmpty()) {
+                        "$city, $country"
+                    } else if (country.isNotEmpty()) {
+                        country
+                    } else {
+                        "Unknown"
+                    }
+                    if (ispName == "Unknown") {
+                        val org = json.optString("org", "")
+                        if (org.isNotEmpty()) {
+                            ispName = org
+                        }
                     }
                 }
             }
@@ -101,7 +113,8 @@ object NetworkInfoProvider {
             connectionType = connectionType,
             externalIp = externalIp,
             serverLocation = serverLocation,
-            networkTypeIcon = icon
+            networkTypeIcon = icon,
+            signalStrength = signalStrength
         )
     }
 
@@ -200,6 +213,46 @@ object NetworkInfoProvider {
         if (!networkOperator.isNullOrEmpty()) return networkOperator
 
         return "Unknown"
+    }
+
+    private fun detectSignalStrength(context: Context, connectionType: String): String {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return "--"
+        val network = cm.activeNetwork ?: return "Offline"
+        val caps = cm.getNetworkCapabilities(network) ?: return "--"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rssi = caps.signalStrength
+            if (rssi != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) {
+                return when {
+                    rssi >= -55 -> "Excellent"
+                    rssi >= -67 -> "Good"
+                    rssi >= -78 -> "Fair"
+                    else -> "Weak"
+                }
+            }
+        }
+
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        ) {
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            val level = try {
+                tm?.signalStrength?.level ?: -1
+            } catch (_: SecurityException) {
+                -1
+            }
+            return when (level) {
+                4 -> "Excellent"
+                3 -> "Good"
+                2 -> "Fair"
+                1 -> "Weak"
+                0 -> "Poor"
+                else -> "Active"
+            }
+        }
+
+        return if (connectionType == "Unknown") "--" else "Active"
     }
 
     /**

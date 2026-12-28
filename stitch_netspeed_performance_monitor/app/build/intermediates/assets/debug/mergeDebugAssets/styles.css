@@ -53,6 +53,31 @@
   --warning: #e67e22;
 }
 
+/* Light Theme fixes for overlays, tracks & controls */
+[data-theme="light"] .app::before {
+  background: linear-gradient(to bottom, rgba(245,246,250,0.5), rgba(245,246,250,0.88));
+}
+[data-theme="light"] .speed-gauge-ring,
+[data-theme="light"] .test-gauge-bg {
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .stage-dot { background: rgba(0,0,0,0.12); }
+[data-theme="light"] .stage-line { background: rgba(0,0,0,0.1); }
+[data-theme="light"] .result-item,
+[data-theme="light"] .btn-outline,
+[data-theme="light"] .setting-select,
+[data-theme="light"] .onboard-step {
+  background: rgba(0,0,0,0.03);
+}
+[data-theme="light"] .dli-bar-wrap,
+[data-theme="light"] .onboard-progress { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .toggle {
+  background: rgba(0,0,0,0.12);
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .onboarding-backdrop { background: rgba(240,242,248,0.92); }
+[data-theme="light"] .onboard-complete-btn:disabled { background: rgba(0,0,0,0.08); }
+
 /* ── 3D Network Background Canvas ── */
 #bgCanvas {
   position: fixed;
@@ -426,27 +451,6 @@ a{color:inherit;text-decoration:none}
 }
 .history-delete-icon:hover,
 .history-delete-icon:active {
-  opacity: 1;
-  color: var(--error);
-  background: rgba(255,107,107,0.1);
-}
-
-/* Always-visible delete icon on data usage items */
-.data-delete-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0.5;
-  transition: all 0.2s;
-  border-radius: 50%;
-}
-.data-delete-icon:hover,
-.data-delete-icon:active {
   opacity: 1;
   color: var(--error);
   background: rgba(255,107,107,0.1);

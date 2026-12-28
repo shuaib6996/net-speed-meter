@@ -102,7 +102,7 @@
               </linearGradient>
             </defs>
             <path d="M 40 210 A 100 100 0 0 1 220 210" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8" stroke-linecap="round"/>
-            <path id="homeArc" d="M 40 210 A 100 100 0 0 1 130 110" fill="none" stroke="url(#arcGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 400" style="transition:stroke-dasharray 0.4s ease-out"/>
+            <path id="homeArc" d="M 40 210 A 100 100 0 0 1 220 210" pathLength="100" fill="none" stroke="url(#arcGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 100" style="transition:stroke-dasharray 0.4s ease-out"/>
           </svg>
           <div class="speed-gauge-inner">
             <span class="speed-label">Download</span>
@@ -170,9 +170,9 @@
             </linearGradient>
           </defs>
           <path d="M 35 195 A 95 95 0 0 1 205 195" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="7" stroke-linecap="round"/>
-          <path id="testArc" d="M 35 195 A 95 95 0 0 1 120 100" fill="none" stroke="url(#testArcGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 400" style="transition:stroke-dasharray 0.3s ease-out"/>
+          <path id="testArc" d="M 35 195 A 95 95 0 0 1 205 195" pathLength="100" fill="none" stroke="url(#testArcGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 100" style="transition:stroke-dasharray 0.3s ease-out"/>
           <!-- Needle -->
-          <g id="testNeedle" style="transform:rotate(-90deg);transform-origin:120px 120px;transition:transform 0.3s ease-out">
+          <g id="testNeedle" style="transform:rotate(-131deg);transform-origin:120px 120px;transition:transform 0.3s ease-out">
             <line x1="120" y1="120" x2="120" y2="42" stroke="#00dfc1" stroke-width="2.5" stroke-linecap="round"/>
             <circle cx="120" cy="120" r="7" fill="#0a0c10" stroke="#00dfc1" stroke-width="2"/>
             <circle cx="120" cy="120" r="3" fill="#00dfc1"/>
@@ -282,11 +282,14 @@
       <!-- Data Usage Content -->
       <div id="historyDataUsageContent" style="width: 100%;">
         <!-- Period Tabs -->
-        <div class="data-tabs" id="dataTabs" style="display:flex; align-items:center; gap:8px;">
+        <div class="data-tabs" id="dataTabs" style="display:flex; align-items:center; gap:6px;">
           <button class="data-tab active" data-tab="daily" onclick="switchDataTab('daily')">Daily</button>
           <button class="data-tab" data-tab="weekly" onclick="switchDataTab('weekly')">Weekly</button>
           <button class="data-tab" data-tab="monthly" onclick="switchDataTab('monthly')">Monthly</button>
-          <button class="delete-btn-header" id="btnDeleteSelectedData" onclick="deleteSelected('data')" style="display:none; background:var(--error); color:#fff; padding:4px 12px; border-radius:var(--radius-full); font-size:10px; font-weight:700; text-transform:uppercase; margin-left:auto;">Delete</button>
+          <button class="delete-btn-header" id="btnDeleteSelectedData" onclick="deleteSelected('data')" style="display:none; background:var(--error); color:#fff; padding:4px 10px; border-radius:var(--radius-full); font-size:10px; font-weight:700; text-transform:uppercase; margin-left:auto;">Delete</button>
+          <button class="icon-btn data-edit-btn" id="btnEditData" onclick="toggleEditMode('data')" title="Select items" style="width:28px; height:28px; border:none; background:rgba(255,255,255,0.05); flex-shrink:0;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
         </div>
 
         <!-- Summary Cards -->
@@ -391,7 +394,7 @@
           <div class="setting-row">
             <div class="setting-info">
               <svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="20"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="2" x2="20" y2="2"/></svg>
-              <div class="setting-text"><div class="st-title">Speed Unit</div><div class="st-sub">Mbps or MB/s</div></div>
+              <div class="setting-text"><div class="st-title">Speed Unit</div><div class="st-sub">kbps, Mbps, or MB/s</div></div>
             </div>
             <select class="setting-select" id="unitPreference" onchange="saveSelect('unitPreference',this.value)">
               <option value="kbps">kbps</option>
@@ -825,12 +828,21 @@ function formatSpeedAuto(kbps) {
   return { value: (kbps / 1024).toFixed(1), unit: 'mb' };
 }
 
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function updateHomeArc(speed, unit) {
-  var maxSpeed = (unit === 'kbps' ? 10000 : 200);
-  var fraction = Math.min(speed / maxSpeed, 1);
-  var arcLength = fraction * 345;
+  var u = (unit || '').toLowerCase();
+  var maxSpeed = u === 'kbps' ? 10000 : (u === 'mb/s' ? 25 : 200);
+  var fraction = Math.min(Math.max(speed / maxSpeed, 0), 1);
   var arc = document.getElementById('homeArc');
-  if (arc) arc.setAttribute('stroke-dasharray', arcLength + ' 400');
+  if (arc) arc.setAttribute('stroke-dasharray', (fraction * 100).toFixed(1) + ' 100');
 }
 
 window.onDataUsageUpdate = function(usageJson) {
@@ -898,19 +910,19 @@ initServerChips(DEFAULT_SERVERS);
 
 function setGauge(speed, max) {
   max = max || 200;
-  var fraction = Math.min(speed/max, 1);
-  var angle = -90 + fraction*180;
+  var fraction = Math.min(Math.max(speed / max, 0), 1);
+  var angle = -131 + fraction * 262;
   var needle = document.getElementById('testNeedle');
   var arc = document.getElementById('testArc');
-  if (needle) needle.style.transform = 'rotate('+angle+'deg)';
-  if (arc) arc.setAttribute('stroke-dasharray', (fraction*345)+' 400');
+  if (needle) needle.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
+  if (arc) arc.setAttribute('stroke-dasharray', (fraction * 100).toFixed(1) + ' 100');
 }
 
 function resetGauge() {
   var needle = document.getElementById('testNeedle');
   var arc = document.getElementById('testArc');
-  if (needle) needle.style.transform = 'rotate(-90deg)';
-  if (arc) arc.setAttribute('stroke-dasharray', '0 400');
+  if (needle) needle.style.transform = 'rotate(-131deg)';
+  if (arc) arc.setAttribute('stroke-dasharray', '0 100');
   document.getElementById('speedValue').textContent = '--';
   document.getElementById('speedUnit').textContent = 'Mbps';
   document.getElementById('stageLabel').textContent = 'Ready';
@@ -1111,30 +1123,6 @@ function shareResult() {
   else showToast(text, 'success');
 }
 
-// Browser simulation
-function simulateTest() {
-  var stages = [
-    {stage:'ping',dur:2000,pingMs:function(){return 15+Math.random()*30}},
-    {stage:'download',dur:5000,speed:function(){return 30+Math.random()*80}},
-    {stage:'upload',dur:4000,speed:function(){return 5+Math.random()*25}}
-  ];
-  var si=0, st=Date.now();
-  function tick() {
-    if (!testRunning) return;
-    var s=stages[si], elapsed=Date.now()-st, stageStart=0;
-    for (var i=0;i<si;i++) stageStart+=stages[i].dur;
-    var prog=Math.min((elapsed-stageStart)/s.dur,1);
-    if (s.stage==='ping') window.onSpeedTestProgress({stage:'ping',progress:prog,pingMs:Math.round(s.pingMs())});
-    else window.onSpeedTestProgress({stage:s.stage,progress:prog,currentSpeed:s.speed()});
-    if (prog>=1) { si++; if (si>=stages.length) {
-      window.onSpeedTestResult({downloadResult:55+Math.random()*40,uploadResult:8+Math.random()*20,pingScore:18+Math.floor(Math.random()*25),jitter:2+Math.random()*8,packetLoss:Math.random()*1.5,ispName:'Simulated ISP',connectionType:'WiFi',serverLocation:'Local'});
-      return;
-    }}
-    setTimeout(tick,150);
-  }
-  tick();
-}
-
 // ═══════════════════════════════════════════
 // HISTORY PANEL LOGIC
 // ═══════════════════════════════════════════
@@ -1265,12 +1253,12 @@ window.onHistoryResult = function(historyJson) {
     var isChecked = selectedItems.area.indexOf(item.timestamp) !== -1;
     var chkClass = isChecked ? ' checked' : '';
 
-    html += '<div class="history-item' + editClass + '" onclick="handleItemClick(event, \'area\', ' + item.timestamp + ')">' +
+    html += '<div class="history-item' + editClass + '" data-item-id="' + item.timestamp + '" onclick="handleItemClick(event, \'area\', ' + item.timestamp + ')">' +
       '<div class="history-delete-icon" onclick="deleteSingleHistory(event, ' + item.timestamp + ')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div>' +
       '<div class="history-checkbox-wrap"><div class="custom-chk' + chkClass + '"></div></div>' +
       '<div class="history-icon"><svg viewBox="0 0 24 24"><path d="M1 21h22M1 7h22M1 14h22"/></svg></div>' +
-      '<div class="history-info"><div class="h-isp">' + (item.ispName || 'Unknown') + '</div><div class="h-meta">' + date + ' · ' + time + ' · ' + (item.connectionType || 'Unknown') + '</div></div>' +
-      '<span class="history-grade-badge" style="background:' + grade.bg + ';color:' + grade.color + '">' + grade.label + '</span>' +
+      '<div class="history-info"><div class="h-isp">' + escapeHtml(item.ispName || 'Unknown') + '</div><div class="h-meta">' + escapeHtml(date) + ' · ' + escapeHtml(time) + ' · ' + escapeHtml(item.connectionType || 'Unknown') + '</div></div>' +
+      '<span class="history-grade-badge" style="background:' + grade.bg + ';color:' + grade.color + '">' + escapeHtml(grade.label) + '</span>' +
       '<div class="history-speed"><span class="h-dl">' + item.downloadResult.toFixed(0) + '</span><br><span class="h-ul">' + item.uploadResult.toFixed(0) + ' ↑</span></div>' +
     '</div>';
   }
@@ -1281,21 +1269,14 @@ function deleteSingleHistory(event, timestamp) {
   if (event) event.stopPropagation();
   if (confirm("Delete this test result?")) {
     rememberDeletedHistory([timestamp]);
+    var row = document.querySelector('.history-item[data-item-id="' + timestamp + '"]');
+    if (row) row.remove();
     var bridge = window.AndroidBridge || window.Android;
     if (bridge && bridge.deleteHistory) {
-      // Bridge deletes from database; local tombstone keeps refresh/reopen clean.
+      // Bridge deletes from database and calls getHistory() on completion.
       bridge.deleteHistory(JSON.stringify([timestamp]));
-      requestHistory();
     } else {
-      // Demo mode: remove from UI locally
-      var items = document.querySelectorAll('.history-item');
-      for (var i = 0; i < items.length; i++) {
-        var icon = items[i].querySelector('.history-delete-icon');
-        if (icon && icon.getAttribute('onclick') && icon.getAttribute('onclick').indexOf(String(timestamp)) !== -1) {
-          items[i].remove();
-          break;
-        }
-      }
+      requestHistory();
     }
   }
 }
@@ -1421,20 +1402,21 @@ function renderDataUsageHistory(rawData) {
     var isChecked = selectedItems.data.indexOf(itemId) !== -1;
     var chkClass = isChecked ? ' checked' : '';
 
-    html += '<div class="data-list-item' + editClass + '" onclick="handleItemClick(event, \'data\', \'' + itemId + '\')">' +
-      '<div class="data-delete-icon" onclick="deleteSingleDataUsage(event, \'' + itemId + '\')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div>' +
+    var safeItemId = escapeHtml(itemId);
+    html += '<div class="data-list-item' + editClass + '" data-item-id="' + safeItemId + '" onclick="handleItemClick(event, \'data\', \'' + safeItemId + '\')">' +
+      '<div class="data-delete-icon" onclick="deleteSingleDataUsage(event, \'' + safeItemId + '\')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div>' +
       '<div class="data-checkbox-wrap"><div class="custom-chk' + chkClass + '"></div></div>' +
       '<div class="dli-main">' +
         '<div class="dli-top">' +
-          '<span class="dli-label">' + label + '</span>' +
+          '<span class="dli-label">' + escapeHtml(label) + '</span>' +
           '<span class="dli-val">' + formatDataSize(total) + '</span>' +
         '</div>' +
         '<div class="dli-bar-wrap">' +
           '<div class="dli-bar" style="width:' + Math.min((total / (totalAll || 1)) * 100, 100) + '%"></div>' +
         '</div>' +
         '<div class="dli-detail">' +
-          '<span class="dli-mobile">📱 ' + formatDataSize(mobile) + '</span>' +
-          '<span class="dli-wifi">📶 ' + formatDataSize(wifi) + '</span>' +
+          '<span class="dli-mobile"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="vertical-align:-1px;margin-right:3px"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>' + formatDataSize(mobile) + '</span>' +
+          '<span class="dli-wifi"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="vertical-align:-1px;margin-right:3px"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>' + formatDataSize(wifi) + '</span>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -1465,10 +1447,12 @@ function buildDataUsageView(history, tab) {
     if (!item.date) continue;
     var key = tab === 'weekly' ? getWeekKey(item.date) : item.date.slice(0, 7);
     if (!grouped[key]) {
-      grouped[key] = { id: key, date: item.date, dates: [], mobileData: 0, wifiData: 0, totalData: 0 };
+      grouped[key] = { id: key, date: tab === 'weekly' ? key : item.date, dates: [], mobileData: 0, wifiData: 0, totalData: 0 };
     }
     grouped[key].dates.push(item.date);
-    grouped[key].date = grouped[key].date < item.date ? grouped[key].date : item.date;
+    if (tab !== 'weekly') {
+      grouped[key].date = grouped[key].date < item.date ? grouped[key].date : item.date;
+    }
     grouped[key].mobileData += item.mobileData || 0;
     grouped[key].wifiData += item.wifiData || 0;
   }
@@ -1586,28 +1570,30 @@ function toggleEditMode(type) {
     selectedItems.area = [];
     updateDeleteBar('area');
     requestHistory();
-    // Update button style
     var btn = document.getElementById('btnEditHistory');
-    if (isAreaEditMode) {
-      btn.style.background = 'rgba(255,107,107,0.15)';
-      btn.style.color = 'var(--error)';
-    } else {
-      btn.style.background = 'rgba(255,255,255,0.05)';
-      btn.style.color = 'var(--primary)';
+    if (btn) {
+      if (isAreaEditMode) {
+        btn.style.background = 'rgba(255,107,107,0.15)';
+        btn.style.color = 'var(--error)';
+      } else {
+        btn.style.background = 'rgba(255,255,255,0.05)';
+        btn.style.color = 'var(--primary)';
+      }
     }
   } else {
     isDataEditMode = !isDataEditMode;
     selectedItems.data = [];
     updateDeleteBar('data');
-    requestDataUsage();
-    // Update button style
+    renderDataUsageHistory(dataHistoryCache);
     var btn = document.getElementById('btnEditData');
-    if (isDataEditMode) {
-      btn.style.background = 'rgba(255,107,107,0.15)';
-      btn.style.color = 'var(--error)';
-    } else {
-      btn.style.background = 'rgba(255,255,255,0.05)';
-      btn.style.color = 'var(--primary)';
+    if (btn) {
+      if (isDataEditMode) {
+        btn.style.background = 'rgba(255,107,107,0.15)';
+        btn.style.color = 'var(--error)';
+      } else {
+        btn.style.background = 'rgba(255,255,255,0.05)';
+        btn.style.color = 'var(--primary)';
+      }
     }
   }
 }
@@ -1615,10 +1601,10 @@ function toggleEditMode(type) {
 function handleItemClick(event, type, id) {
   var inEdit = (type === 'area' ? isAreaEditMode : isDataEditMode);
   if (!inEdit) return;
-  
+
   event.preventDefault();
   event.stopPropagation();
-  
+
   var list = selectedItems[type];
   var idx = list.indexOf(id);
   var isNowChecked = false;
@@ -1629,14 +1615,10 @@ function handleItemClick(event, type, id) {
     list.splice(idx, 1);
     isNowChecked = false;
   }
-  
-  // Update the checkbox UI directly without re-rendering the whole list
+
   var items = document.querySelectorAll(type === 'area' ? '.history-item' : '.data-list-item');
   for (var i = 0; i < items.length; i++) {
-    // We check the onclick or a data-attribute to identify the item
-    // Since we pass id to handleItemClick, we can check if this item matches
-    var itemOnclick = items[i].getAttribute('onclick');
-    if (itemOnclick && itemOnclick.indexOf(String(id)) !== -1) {
+    if (items[i].getAttribute('data-item-id') === String(id)) {
       var chk = items[i].querySelector('.custom-chk');
       if (chk) {
         if (isNowChecked) chk.classList.add('checked');
@@ -1645,7 +1627,7 @@ function handleItemClick(event, type, id) {
       break;
     }
   }
-  
+
   updateDeleteBar(type);
 }
 
@@ -1672,14 +1654,11 @@ function deleteSelected(type) {
       var areaList = list.slice();
       rememberDeletedHistory(areaList);
       if (bridge && bridge.deleteHistory) {
-        // Bridge deletes from database; local tombstone keeps refresh/reopen clean.
         bridge.deleteHistory(JSON.stringify(areaList));
         isAreaEditMode = false;
         selectedItems.area = [];
-        // Reset edit button style
         var btn = document.getElementById('btnEditHistory');
         if (btn) { btn.style.background = 'rgba(255,255,255,0.05)'; btn.style.color = 'var(--primary)'; }
-        requestHistory();
       } else {
         isAreaEditMode = false;
         selectedItems.area = [];
@@ -1812,10 +1791,10 @@ function toggleSetting(key, el) {
   var isOn = el.classList.contains('on');
   var newVal = !isOn;
 
-  // Overlay: needs permission check, handled natively
+  // Overlay: permission check & state sync handled natively via onOverlayStateChanged
   if (key === 'overlayEnabled') {
     if (window.AndroidBridge) window.AndroidBridge.toggleOverlay(newVal);
-    if (newVal) el.classList.add('on'); else el.classList.remove('on');
+    else if (newVal) el.classList.add('on'); else el.classList.remove('on');
     return;
   }
 
@@ -1854,6 +1833,13 @@ window.onMonitorRestarted = function() {
   if (serviceToggle) serviceToggle.classList.add('on');
   showToast('Monitor restarted', 'success');
   requestHomeData();
+};
+
+window.onOverlayStateChanged = function(enabled) {
+  var el = document.getElementById('toggleOverlay');
+  if (!el) return;
+  if (enabled) el.classList.add('on');
+  else el.classList.remove('on');
 };
 
 function saveSelect(key, value) {
@@ -2096,9 +2082,10 @@ document.addEventListener('DOMContentLoaded', function() {
   loadSetting('darkMode','toggleDarkMode');
   loadSetting('dataSaver','toggleDataSaver');
   if (window.AndroidBridge) {
-    var unit = window.AndroidBridge.loadSettings('unitPreference');
-    if (unit) document.getElementById('unitPreference').value = unit;
-    else document.getElementById('unitPreference').value = 'kbps';
+    var rawUnit = window.AndroidBridge.loadSettings('unitPreference') || 'kbps';
+    var lowerUnit = rawUnit.toLowerCase();
+    var normalizedUnit = lowerUnit === 'mbps' ? 'Mbps' : (lowerUnit === 'mb/s' ? 'MB/s' : 'kbps');
+    document.getElementById('unitPreference').value = normalizedUnit;
   } else {
     document.getElementById('unitPreference').value = 'kbps';
   }

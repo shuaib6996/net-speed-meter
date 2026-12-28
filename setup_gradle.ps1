@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Force -Path "gradle\wrapper" | Out-Null
 
 # Download gradle-wrapper.jar if missing
 $wrapperJar = "gradle\wrapper\gradle-wrapper.jar"
-$wrapperUrl = "https://github.com/gradle/gradle/raw/v8.4/wrapper/gradle-wrapper.jar"
+$wrapperUrl = "https://github.com/gradle/gradle/raw/v8.13.0/wrapper/gradle-wrapper.jar"
 
 if (-not (Test-Path $wrapperJar)) {
     Write-Host "Downloading gradle-wrapper.jar..." -ForegroundColor Yellow
@@ -202,4 +202,4 @@ Write-Host "To build the APK, run:" -ForegroundColor Cyan
 Write-Host "  .\gradlew.bat assembleDebug" -ForegroundColor White
 Write-Host ""
 Write-Host "The APK will be created at:" -ForegroundColor Cyan
-Write-Host "  app\build\outputs\apk\debug\app-debug.apk" -ForegroundColor White
+Write-Host "  stitch_netspeed_performance_monitor\app\build\outputs\apk\debug\app-debug.apk" -ForegroundColor White

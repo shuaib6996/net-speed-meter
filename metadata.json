@@ -1,0 +1,5 @@
+{
+  "name": "NetSpeed Meter",
+  "description": "Real-time network speed monitor, interactive speed test, historical usage analytics, and performance settings.",
+  "requestFramePermissions": []
+}

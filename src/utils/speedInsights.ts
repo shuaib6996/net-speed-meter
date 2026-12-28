@@ -212,6 +212,9 @@ export function formatDownloadEta(fileSizeMB: number, downloadMbps: number): str
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;
 
+  if (hours > 99) {
+    return '> 99h';
+  }
   if (hours > 0) {
     return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
   }

@@ -104,7 +104,7 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
         </div>
 
         <div className="onboard-row">
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div>
             <div className="onboard-row-title">
               <span>{nativeAndroid ? 'Notification Access' : 'Speed Alerts'}</span>
               <span className="meta-sep" aria-hidden="true">·</span>

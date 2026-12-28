@@ -19,6 +19,7 @@ import { TiltCard } from './TiltCard';
 import { Icon3DBadge } from './Icon3D';
 import { DailyDataLimitBar } from './DailyDataLimitBar';
 import { FILE_SIZE_PRESETS_MB, formatDownloadEta } from '../utils/speedInsights';
+import { SpeedometerGauge } from './SpeedometerGauge';
 
 interface HomePanelProps {
   liveSpeed: LiveSpeedState;
@@ -40,22 +41,7 @@ interface HomePanelProps {
   onViewHistory: () => void;
 }
 
-const HOME_GAUGE_MAX_KBPS = 200 * 1000;
-
-// Subtle radial tick marks around the 240-degree speedometer arc
-const GAUGE_TICKS = Array.from({ length: 13 }, (_, i) => {
-  const deg = -210 + i * 20;
-  const rad = (deg * Math.PI) / 180;
-  const outer = 108;
-  const inner = i % 3 === 0 ? 96 : 101;
-  return {
-    x1: 130 + Math.cos(rad) * inner,
-    y1: 130 + Math.sin(rad) * inner,
-    x2: 130 + Math.cos(rad) * outer,
-    y2: 130 + Math.sin(rad) * outer,
-    major: i % 3 === 0,
-  };
-});
+const HOME_GAUGE_MAX_MBPS = 200;
 
 export const HomePanel: React.FC<HomePanelProps> = ({
   liveSpeed,
@@ -85,51 +71,62 @@ export const HomePanel: React.FC<HomePanelProps> = ({
   let readoutLabel = 'Download';
   let readoutValue = dlFormatted.value;
   let readoutUnit: string = dlKbps > 0 ? dlFormatted.unit : displayUnit;
-  let gaugeValueKbps = dlKbps;
-  let gaugeMaxKbps = HOME_GAUGE_MAX_KBPS;
+  let gaugeRawValue = dlKbps / 1000;
+  let gaugeMode: 'speed' | 'ping' = 'speed';
+  let gaugeMaxHint = HOME_GAUGE_MAX_MBPS;
 
   if (isTesting && stage === 'ping' && progress) {
     const ms = progress.pingMs ?? 0;
     readoutLabel = 'Testing Latency';
     readoutValue = ms > 0 ? String(ms) : '--';
     readoutUnit = 'ms';
-    gaugeValueKbps = Math.min(ms, 200);
-    gaugeMaxKbps = 200;
+    gaugeRawValue = Math.min(ms, 200);
+    gaugeMode = 'ping';
+    gaugeMaxHint = 200;
   } else if (isTesting && stage === 'download' && progress) {
     const spdMbps = progress.currentSpeed ?? 0;
     const fmt = formatSpeedWithUnit(spdMbps * 1000, displayUnit);
     readoutLabel = 'Downloading';
     readoutValue = fmt.value;
     readoutUnit = fmt.unit;
-    gaugeValueKbps = spdMbps * 1000;
-    gaugeMaxKbps = Math.max(HOME_GAUGE_MAX_KBPS, Math.ceil(spdMbps / 50) * 50 * 1000);
+    gaugeRawValue = spdMbps;
+    gaugeMaxHint = Math.max(HOME_GAUGE_MAX_MBPS, spdMbps);
   } else if (isTesting && stage === 'upload' && progress) {
     const spdMbps = progress.currentSpeed ?? 0;
     const fmt = formatSpeedWithUnit(spdMbps * 1000, displayUnit);
     readoutLabel = 'Uploading';
     readoutValue = fmt.value;
     readoutUnit = fmt.unit;
-    gaugeValueKbps = spdMbps * 1000;
-    gaugeMaxKbps = Math.max(HOME_GAUGE_MAX_KBPS, Math.ceil(spdMbps / 50) * 50 * 1000);
+    gaugeRawValue = spdMbps;
+    gaugeMaxHint = Math.max(HOME_GAUGE_MAX_MBPS, spdMbps);
   } else if (stage === 'complete' && lastResult) {
     const fmt = formatSpeedWithUnit(lastResult.downloadResult * 1000, displayUnit);
     readoutLabel = lastResult.isSimulated ? 'Simulated' : 'Download';
     readoutValue = fmt.value;
     readoutUnit = fmt.unit;
-    gaugeValueKbps = lastResult.downloadResult * 1000;
-    gaugeMaxKbps = Math.max(HOME_GAUGE_MAX_KBPS, Math.ceil(lastResult.downloadResult / 50) * 50 * 1000);
+    gaugeRawValue = lastResult.downloadResult;
+    gaugeMaxHint = Math.max(HOME_GAUGE_MAX_MBPS, lastResult.downloadResult);
   }
 
-  const fraction = Math.min(Math.max(gaugeValueKbps / gaugeMaxKbps, 0), 1);
+  const gaugeScaleLabel =
+    gaugeMode === 'ping'
+      ? '0–200 ms'
+      : gaugeMaxHint > 500
+        ? '0–1000 Mbps'
+        : gaugeMaxHint > 200
+          ? '0–500 Mbps'
+          : '0–200 Mbps';
 
   const effectiveMbps =
     stage === 'complete' && lastResult
       ? lastResult.downloadResult
-      : dlKbps > 0
+      : dlKbps >= 500
         ? dlKbps / 1000
-        : recentTests.length > 0
+        : recentTests.length > 0 && recentTests[0].downloadResult > 0
           ? recentTests[0].downloadResult
-          : 0;
+          : dlKbps > 0
+            ? dlKbps / 1000
+            : 0;
   const quickEta = formatDownloadEta(selectedSizeMB, effectiveMbps);
 
   const totalMB = todayUsage.totalData / (1024 * 1024);
@@ -178,74 +175,27 @@ export const HomePanel: React.FC<HomePanelProps> = ({
           <span className="card-subtitle mono">
             {isTesting && progress
               ? `${Math.round(progress.progress * 100)}%`
-              : `0–${Math.round(gaugeMaxKbps / 1000)} Mbps`}
+              : gaugeScaleLabel}
           </span>
         </div>
 
-        <div className="hero-gauge-wrap">
-          <svg viewBox="0 0 260 225" aria-hidden="true">
-            <defs>
-              <linearGradient id="homeArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                {isUploadStage ? (
-                  <>
-                    <stop offset="0%" stopColor="#fb923c" />
-                    <stop offset="52%" stopColor="#ec4899" />
-                    <stop offset="100%" stopColor="#8b5cf6" />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="#10f0b4" />
-                    <stop offset="52%" stopColor="#38bdf8" />
-                    <stop offset="100%" stopColor="#a855f7" />
-                  </>
-                )}
-              </linearGradient>
-            </defs>
-
-            {GAUGE_TICKS.map((t, idx) => (
-              <line
-                key={idx}
-                x1={t.x1}
-                y1={t.y1}
-                x2={t.x2}
-                y2={t.y2}
-                stroke={t.major ? 'var(--border-strong)' : 'var(--track-stroke)'}
-                strokeWidth={t.major ? 2 : 1.2}
-                strokeLinecap="round"
-              />
-            ))}
-
-            <path
-              d="M 48 178 A 94 94 0 1 1 212 178"
-              fill="none"
-              stroke="var(--track-stroke)"
-              strokeWidth="10"
-              strokeLinecap="round"
-              pathLength={100}
-            />
-            <path
-              d="M 48 178 A 94 94 0 1 1 212 178"
-              fill="none"
-              stroke="url(#homeArcGrad)"
-              strokeWidth="10"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${(fraction * 100).toFixed(2)} 100`}
-              style={{ transition: 'stroke-dasharray 240ms cubic-bezier(0.16, 1, 0.3, 1)' }}
-            />
-          </svg>
-
-          <div className="hero-gauge-readout">
-            <span className="readout-label">{readoutLabel}</span>
-            <span className="readout-value">{readoutValue}</span>
-            <span
-              className="readout-unit"
-              style={isUploadStage ? { color: 'var(--color-upload)' } : undefined}
-            >
-              {readoutUnit}
-            </span>
-          </div>
-        </div>
+        <SpeedometerGauge
+          value={gaugeRawValue}
+          displayValue={readoutValue}
+          unit={readoutUnit}
+          label={readoutLabel}
+          caption={
+            isTesting && progress
+              ? `${Math.round(progress.progress * 100)}% complete`
+              : undefined
+          }
+          variant={isUploadStage ? 'upload' : 'download'}
+          mode={gaugeMode}
+          maxHint={gaugeMaxHint}
+          active={isTesting}
+          ariaLabel="Live network speed"
+          size="hero"
+        />
 
         <div className="metric-strip">
           <div className="metric-cell">

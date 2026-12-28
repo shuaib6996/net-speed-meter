@@ -14,6 +14,7 @@ import {
   FILE_SIZE_PRESETS_MB,
   formatDownloadEta,
 } from '../utils/speedInsights';
+import { SpeedometerGauge } from './SpeedometerGauge';
 
 interface TestPanelProps {
   selectedServerId: string;
@@ -29,20 +30,6 @@ interface TestPanelProps {
   onCancelTest: () => void;
   onShareResult: (result: SpeedTestResult) => void;
 }
-
-const SEMI_TICKS = Array.from({ length: 11 }, (_, i) => {
-  const deg = -180 + i * 18;
-  const rad = (deg * Math.PI) / 180;
-  const outer = 104;
-  const inner = i % 5 === 0 ? 92 : 97;
-  return {
-    x1: 120 + Math.cos(rad) * inner,
-    y1: 132 + Math.sin(rad) * inner,
-    x2: 120 + Math.cos(rad) * outer,
-    y2: 132 + Math.sin(rad) * outer,
-    major: i % 5 === 0,
-  };
-});
 
 export const TestPanel: React.FC<TestPanelProps> = ({
   selectedServerId,
@@ -112,9 +99,8 @@ export const TestPanel: React.FC<TestPanelProps> = ({
     gaugeMax = Math.max(200, Math.ceil(result.downloadResult / 50) * 50);
   }
 
-  const fraction = Math.min(Math.max(gaugeValue / gaugeMax, 0), 1);
-  const needleAngle = -90 + fraction * 180;
-  const activeStrokeColor = stage === 'upload' ? 'var(--color-upload)' : 'var(--primary)';
+  const gaugeMode: 'speed' | 'ping' = stage === 'ping' ? 'ping' : 'speed';
+  const peakFmt = formatMbps(peakPoint);
 
   const drawGraph = useCallback(() => {
     const canvas = graphCanvasRef.current;
@@ -231,7 +217,6 @@ export const TestPanel: React.FC<TestPanelProps> = ({
     : null;
   const dlFmt = result ? formatMbps(result.downloadResult) : null;
   const ulFmt = result ? formatMbps(result.uploadResult) : null;
-  const peakFmt = formatMbps(peakPoint);
 
   return (
     <div className="test-grid">
@@ -264,84 +249,19 @@ export const TestPanel: React.FC<TestPanelProps> = ({
           })}
         </div>
 
-        <div className="test-gauge-wrap">
-          <svg viewBox="0 0 240 160" aria-hidden="true">
-            <defs>
-              <linearGradient id="testLiveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                {stage === 'upload' ? (
-                  <>
-                    <stop offset="0%" stopColor="#fb923c" />
-                    <stop offset="52%" stopColor="#ec4899" />
-                    <stop offset="100%" stopColor="#8b5cf6" />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="#10f0b4" />
-                    <stop offset="52%" stopColor="#38bdf8" />
-                    <stop offset="100%" stopColor="#8b5cf6" />
-                  </>
-                )}
-              </linearGradient>
-            </defs>
-            {SEMI_TICKS.map((t, idx) => (
-              <line
-                key={idx}
-                x1={t.x1}
-                y1={t.y1}
-                x2={t.x2}
-                y2={t.y2}
-                stroke={t.major ? 'var(--border-strong)' : 'var(--track-stroke)'}
-                strokeWidth={t.major ? 2 : 1.2}
-                strokeLinecap="round"
-              />
-            ))}
-            <path
-              d="M 28 132 A 92 92 0 0 1 212 132"
-              fill="none"
-              stroke="var(--track-stroke)"
-              strokeWidth="10"
-              strokeLinecap="round"
-              pathLength={100}
-            />
-            <path
-              d="M 28 132 A 92 92 0 0 1 212 132"
-              fill="none"
-              stroke="url(#testLiveGrad)"
-              strokeWidth="10"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${(fraction * 100).toFixed(2)} 100`}
-              style={{ transition: 'stroke-dasharray 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
-            />
-            <g
-              style={{
-                transform: `rotate(${needleAngle}deg)`,
-                transformOrigin: '120px 132px',
-                transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-              }}
-            >
-              <line
-                x1="120"
-                y1="132"
-                x2="120"
-                y2="52"
-                stroke={activeStrokeColor}
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <circle cx="120" cy="132" r="7" fill="var(--surface)" stroke={activeStrokeColor} strokeWidth="2.5" />
-            </g>
-          </svg>
-          <div className="test-gauge-readout">
-            <span className="readout-label">{stageLabel}</span>
-            <span className="readout-value" style={{ fontSize: 'clamp(2.1rem, 4.5vw, 2.75rem)' }}>
-              {displayNumber}
-            </span>
-            <span className="readout-unit" style={{ color: activeStrokeColor }}>
-              {gaugeUnit}
-            </span>
-          </div>
-        </div>
+        <SpeedometerGauge
+          value={gaugeValue}
+          displayValue={displayNumber}
+          unit={gaugeUnit}
+          label={stageLabel}
+          caption={peakPoint > 0 && stage !== 'ping' ? `Peak ${peakFmt.value} ${peakFmt.unit}` : undefined}
+          variant={stage === 'upload' ? 'upload' : 'download'}
+          mode={gaugeMode}
+          maxHint={gaugeMax}
+          active={isRunning}
+          ariaLabel="Speed test live gauge"
+          size="compact"
+        />
 
         {errorMsg && (
           <div className="notice-banner error" role="alert">

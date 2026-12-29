@@ -9,8 +9,9 @@
 # Local configuration
 local.properties
 
-# Android Studio / IntelliJ
+# Android Studio / IntelliJ / VS Code
 .idea/
+.vscode/
 *.iml
 
 # Tooling & Web dependencies

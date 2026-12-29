@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TiltCard } from './TiltCard';
 import { AppIcon3D } from './Icon3D';
-import { getNativeBridge } from '../services/androidBridge';
+import {
+  callCheckPermissionStatus,
+  callRequestNotificationPermission,
+} from '../services/androidBridge';
+
 interface OnboardingOverlayProps {
   nativeNotification?: { needed: boolean; granted: boolean };
   onComplete: () => void;
@@ -24,7 +28,10 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
 }) => {
   const nativeAndroid = Boolean(nativeNotification);
   const [status, setStatus] = useState<PermStatus>(getInitialPermStatus);
+  const [nativeHint, setNativeHint] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const completeTimerRef = useRef<number | undefined>(undefined);
+  const fallbackTimerRef = useRef<number | undefined>(undefined);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
   const autoCompletedRef = useRef(false);
@@ -36,6 +43,11 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
   const prevNativeGrantedRef = useRef(Boolean(nativeNotification?.granted));
   useEffect(() => {
     const isNowGranted = Boolean(nativeNotification?.granted);
+    if (isNowGranted) {
+      setNativeHint(null);
+      setRequesting(false);
+      if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
+    }
     if (nativeAndroid && !prevNativeGrantedRef.current && isNowGranted && !autoCompletedRef.current) {
       autoCompletedRef.current = true;
       completeTimerRef.current = window.setTimeout(() => onCompleteRef.current(), 350);
@@ -43,14 +55,33 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
     prevNativeGrantedRef.current = isNowGranted;
     return () => {
       if (completeTimerRef.current) window.clearTimeout(completeTimerRef.current);
+      if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
     };
   }, [nativeAndroid, nativeNotification?.granted]);
 
   const handleRequestNotification = async () => {
     if (nativeAndroid) {
-      getNativeBridge()?.requestNotificationPermission?.();
+      setNativeHint(null);
+      setRequesting(true);
+      const called = callRequestNotificationPermission();
+      if (!called) {
+        setRequesting(false);
+        setNativeHint(
+          'Permission prompt could not open automatically. Enable Notifications in Android Settings → Apps → NetSpeed, then return here.'
+        );
+        return;
+      }
+      if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = window.setTimeout(() => {
+        setRequesting(false);
+        callCheckPermissionStatus();
+        setNativeHint(
+          'If the popup did not appear, allow Notifications in Android Settings → Apps → NetSpeed → Notifications.'
+        );
+      }, 1500);
       return;
     }
+
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setStatus('unsupported');
       return;
@@ -95,7 +126,7 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
   return (
     <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
       <div className="onboarding-backdrop" />
-      <TiltCard as="div" accent="violet" maxTilt={5} className="onboarding-card">
+      <TiltCard as="div" accent="violet" maxTilt={0} className="onboarding-card">
         <div className="onboard-head">
           <AppIcon3D size="lg" />
           <h2 id="onboardTitle" className="onboard-title">Welcome to NetSpeed</h2>
@@ -122,11 +153,22 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
             </p>
           </div>
           {(nativeAndroid ? !granted : status === 'prompt') && (
-            <button type="button" className="btn-secondary" onClick={handleRequestNotification}>
-              Allow
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={requesting}
+              onClick={() => void handleRequestNotification()}
+            >
+              {requesting ? 'Opening...' : 'Allow'}
             </button>
           )}
         </div>
+
+        {nativeAndroid && !granted && nativeHint && (
+          <p className="onboard-hint" role="status" aria-live="polite">
+            {nativeHint}
+          </p>
+        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button

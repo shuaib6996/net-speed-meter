@@ -65,8 +65,61 @@ export function getNativeBridge(): NativeAndroidBridge | null {
   return window.AndroidBridge || window.Android || null;
 }
 
+/**
+ * The Android APK exposes two separate JS interfaces:
+ *  - window.AndroidBridge (data, speed, settings, history, overlay, shareFile)
+ *  - window.Android (LegacyJsInterface: requestNotificationPermission, checkPermissionStatus, completeOnboarding)
+ * Always check both objects for the specific method so one never shadows the other.
+ */
+function findBridgeWithMethod<K extends keyof NativeAndroidBridge>(
+  method: K
+): NativeAndroidBridge | null {
+  if (typeof window === 'undefined') return null;
+  if (window.Android && typeof window.Android[method] === 'function') {
+    return window.Android;
+  }
+  if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
+    return window.AndroidBridge;
+  }
+  return null;
+}
+
+export function callCheckPermissionStatus(): boolean {
+  const bridge = findBridgeWithMethod('checkPermissionStatus');
+  if (!bridge?.checkPermissionStatus) return false;
+  try {
+    bridge.checkPermissionStatus();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function callRequestNotificationPermission(): boolean {
+  const bridge = findBridgeWithMethod('requestNotificationPermission');
+  if (!bridge?.requestNotificationPermission) return false;
+  try {
+    bridge.requestNotificationPermission();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function callCompleteOnboarding(): boolean {
+  const bridge = findBridgeWithMethod('completeOnboarding');
+  if (!bridge?.completeOnboarding) return false;
+  try {
+    bridge.completeOnboarding();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isNativeAndroid(): boolean {
-  return getNativeBridge() !== null;
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.AndroidBridge || window.Android);
 }
 
 export function parseBridgePayload<T>(payload: unknown): T | null {

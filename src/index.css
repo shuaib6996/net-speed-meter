@@ -1945,9 +1945,31 @@
   max-height: 90dvh;
   overflow-y: auto;
   box-shadow: var(--shadow-elevated);
+  transform: none !important;
+  transform-style: flat !important;
+  will-change: auto;
+}
+
+.onboarding-card:hover {
+  transform: none !important;
+}
+
+.onboarding-card .tilt-glare {
+  display: none;
 }
 
 .onboarding-card .tilt-card-body { gap: 18px; }
+
+.onboard-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warning);
+  text-align: center;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
 
 .onboard-head {
   text-align: center;

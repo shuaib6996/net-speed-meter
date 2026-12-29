@@ -54,6 +54,8 @@ import {
   importBackupJSON,
 } from './services/backup';
 import {
+  callCheckPermissionStatus,
+  callCompleteOnboarding,
   convertNativeUsageMbToBytes,
   getNativeBridge,
   isNativeAndroid,
@@ -383,8 +385,18 @@ export function App() {
     };
 
     window.onPermissionResult = (type, granted) => {
-      if (type === 'notification') {
-        setNativeNotifPerm((prev) => ({ ...prev, granted }));
+      const normalizedType = String(type || '').trim().toLowerCase();
+      if (
+        normalizedType === 'notification' ||
+        normalizedType === 'notifications' ||
+        normalizedType === 'post_notifications'
+      ) {
+        const isGranted =
+          granted === true || String(granted).trim().toLowerCase() === 'true';
+        setNativeNotifPerm((prev) => ({ ...prev, granted: isGranted }));
+        if (!isGranted) {
+          showToast('Notification permission denied — allow it in Settings if needed', 'info');
+        }
       }
     };
 
@@ -397,13 +409,41 @@ export function App() {
     window.backendReady = () => {
       setSettings((prev) => loadNativeSettings(prev));
       void refreshAllData(false);
-      getNativeBridge()?.checkPermissionStatus?.();
+      callCheckPermissionStatus();
     };
 
     setSettings((prev) => loadNativeSettings(prev));
     void refreshAllData(false);
-    getNativeBridge()?.checkPermissionStatus?.();
+    callCheckPermissionStatus();
+    const initPermTimer = window.setTimeout(() => {
+      callCheckPermissionStatus();
+    }, 300);
+
+    return () => {
+      window.clearTimeout(initPermTimer);
+    };
   }, [refreshAllData, showToast]);
+
+  useEffect(() => {
+    if (!nativeMode || !showOnboarding) return;
+    let recheckTimer: number | undefined;
+    const recheck = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (recheckTimer) window.clearTimeout(recheckTimer);
+      recheckTimer = window.setTimeout(() => {
+        callCheckPermissionStatus();
+      }, 250);
+    };
+    window.addEventListener('pageshow', recheck);
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      if (recheckTimer) window.clearTimeout(recheckTimer);
+      window.removeEventListener('pageshow', recheck);
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [nativeMode, showOnboarding]);
 
   useEffect(() => {
     if (nativeMode) return;
@@ -582,10 +622,7 @@ export function App() {
     const next = updateSetting('onboardingComplete', true);
     setSettings(next);
     setShowOnboarding(false);
-    const bridge = getNativeBridge();
-    if (bridge?.completeOnboarding) {
-      bridge.completeOnboarding();
-    } else {
+    if (!callCompleteOnboarding()) {
       void refreshAllData(true);
     }
   };

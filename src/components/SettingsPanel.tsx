@@ -6,6 +6,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { DAILY_LIMIT_PRESETS } from '../utils/speedInsights';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { isNativeAndroid } from '../services/androidBridge';
+import { getTodayKey } from '../utils/formatters';
 
 interface SettingsPanelProps {
   settings: AppSettings;
@@ -13,6 +14,7 @@ interface SettingsPanelProps {
   onUnitChange: (unit: SpeedUnit) => void;
   onDataLimitChange: (bytes: number) => void;
   onDataLimitScopeChange: (scope: DataLimitScope) => void;
+  onTrackingStartDateChange: (dateStr: string) => void;
   onExportCSV: () => void;
   onExportJSON: () => void;
   onImportJSON: (file: File) => void;
@@ -27,6 +29,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onUnitChange,
   onDataLimitChange,
   onDataLimitScopeChange,
+  onTrackingStartDateChange,
   onExportCSV,
   onExportJSON,
   onImportJSON,
@@ -248,6 +251,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
           )}
+
+          <div className="setting-row">
+            <div className="setting-meta">
+              <div className="setting-title">Track Usage From</div>
+              <div className="setting-desc">Hide older device usage recorded before this date</div>
+            </div>
+            <input
+              type="date"
+              className="date-input-control"
+              aria-label="Track usage from date"
+              value={settings.trackingStartDate}
+              max={getTodayKey()}
+              onChange={(e) => onTrackingStartDateChange(e.target.value)}
+            />
+          </div>
 
           <div className="setting-row">
             <div className="setting-meta">

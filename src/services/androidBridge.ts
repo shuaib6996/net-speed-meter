@@ -1,4 +1,5 @@
-import { AppSettings, DataUsageEntity, SpeedUnit } from '../types/models';
+import { AppSettings, DataLimitScope, DataUsageEntity, SpeedUnit } from '../types/models';
+import { getTodayKey } from '../utils/formatters';
 
 export interface NativeAndroidBridge {
   startSpeedTest?: () => void;
@@ -99,6 +100,11 @@ export function loadNativeSettings(fallback: AppSettings): AppSettings {
   };
 
   const unitRaw = bridge.loadSettings('unitPreference');
+  const limitRaw = bridge.loadSettings('dailyDataLimitBytes');
+  const parsedLimit = limitRaw !== undefined && limitRaw !== '' ? Number(limitRaw) : NaN;
+  const scopeRaw = bridge.loadSettings('dailyDataScope');
+  const serverRaw = bridge.loadSettings('selectedServerId');
+  const startRaw = bridge.loadSettings('trackingStartDate');
 
   return {
     ...fallback,
@@ -108,6 +114,19 @@ export function loadNativeSettings(fallback: AppSettings): AppSettings {
     darkMode: readBool('darkMode', fallback.darkMode),
     dataSaver: readBool('dataSaver', fallback.dataSaver),
     unitPreference: unitRaw ? normalizeSpeedUnit(unitRaw) : fallback.unitPreference,
+    dailyDataLimitBytes:
+      Number.isFinite(parsedLimit) && parsedLimit >= 0
+        ? parsedLimit
+        : fallback.dailyDataLimitBytes,
+    dailyDataScope:
+      scopeRaw === 'mobile' || scopeRaw === 'total'
+        ? (scopeRaw as DataLimitScope)
+        : fallback.dailyDataScope,
+    selectedServerId: serverRaw ? String(serverRaw) : fallback.selectedServerId,
+    trackingStartDate:
+      startRaw && /^\d{4}-\d{2}-\d{2}$/.test(startRaw)
+        ? startRaw
+        : fallback.trackingStartDate,
   };
 }
 
@@ -118,14 +137,35 @@ export function convertNativeUsageMbToBytes(raw: {
   date?: string;
 }): DataUsageEntity {
   const mbToBytes = 1024 * 1024;
-  const mobileBytes = Math.max(0, Math.round((raw.mobileData || 0) * mbToBytes));
-  const wifiBytes = Math.max(0, Math.round((raw.wifiData || 0) * mbToBytes));
+  const mobileBytes = Math.max(0, Math.round((Number(raw.mobileData) || 0) * mbToBytes));
+  const wifiBytes = Math.max(0, Math.round((Number(raw.wifiData) || 0) * mbToBytes));
+  const totalBytes = Math.max(0, Math.round((Number(raw.totalData) || 0) * mbToBytes));
   return {
-    date: raw.date || new Date().toISOString().slice(0, 10),
+    date: raw.date && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : getTodayKey(),
     mobileData: mobileBytes,
     wifiData: wifiBytes,
-    totalData: mobileBytes + wifiBytes,
+    totalData: Math.max(totalBytes, mobileBytes + wifiBytes),
   };
+}
+
+export function sanitizeNativeUsageHistory(rows: unknown[]): DataUsageEntity[] {
+  const out: DataUsageEntity[] = [];
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const date = typeof r.date === 'string' ? r.date.slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const mobileData = Math.max(0, Number(r.mobileData) || 0);
+    const wifiData = Math.max(0, Number(r.wifiData) || 0);
+    const totalRaw = Math.max(0, Number(r.totalData) || 0);
+    out.push({
+      date,
+      mobileData,
+      wifiData,
+      totalData: Math.max(totalRaw, mobileData + wifiData),
+    });
+  }
+  return out;
 }
 
 export function shareNativeFile(
@@ -134,7 +174,7 @@ export function shareNativeFile(
   mimeType: string,
   isBase64: boolean
 ): boolean {
-  const bridge = window.AndroidBridge;
+  const bridge = getNativeBridge();
   if (!bridge?.shareFile) return false;
   bridge.shareFile(filename, contentOrBase64, mimeType, isBase64);
   return true;

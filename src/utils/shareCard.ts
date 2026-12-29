@@ -98,12 +98,12 @@ export function renderResultShareCardDataUrl(
   ctx.fillStyle = '#9aa8cc';
   ctx.font = '500 20px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(dateLabel, W - 84, 108);
+  ctx.fillText(dateLabel, W - 84, 108, 460);
 
   if (result.isSimulated) {
     ctx.fillStyle = '#fbbf24';
     ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('SIMULATED RESULT', W - 84, 140);
+    ctx.fillText('SIMULATED RESULT', W - 84, 140, 460);
   } else {
     ctx.fillStyle =
       grade.label === 'Excellent'
@@ -114,7 +114,7 @@ export function renderResultShareCardDataUrl(
             ? '#fbbf24'
             : '#fb7185';
     ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(`${grade.label} Connection`, W - 84, 140);
+    ctx.fillText(`${grade.label} Connection`, W - 84, 140, 460);
   }
 
   // Hairline divider
@@ -161,11 +161,11 @@ export function renderResultShareCardDataUrl(
 
     ctx.fillStyle = m.color;
     ctx.font = '700 76px "JetBrains Mono", monospace';
-    ctx.fillText(m.value, m.x, 304);
+    ctx.fillText(m.value, m.x, 304, 285);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 22px "JetBrains Mono", monospace';
-    ctx.fillText(m.unit, m.x, 338);
+    ctx.fillText(m.unit, m.x, 338, 285);
   });
 
   // Readiness strip
@@ -190,7 +190,7 @@ export function renderResultShareCardDataUrl(
 
     ctx.fillStyle = '#9aa8cc';
     ctx.font = '500 16px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(r.title, cx + 16, cardY + 34);
+    ctx.fillText(r.title, cx + 16, cardY + 34, colW - 32);
 
     ctx.fillStyle =
       r.level === 'great'
@@ -201,7 +201,7 @@ export function renderResultShareCardDataUrl(
             ? '#fbbf24'
             : '#fb7185';
     ctx.font = '700 21px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(r.status, cx + 16, cardY + 68);
+    ctx.fillText(r.status, cx + 16, cardY + 68, colW - 32);
   });
 
   // Footer provider metadata
@@ -213,7 +213,8 @@ export function renderResultShareCardDataUrl(
       result.serverLocation || 'Edge'
     }`,
     84,
-    524
+    524,
+    W - 310
   );
 
   ctx.textAlign = 'right';

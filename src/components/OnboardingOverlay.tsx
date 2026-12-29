@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TiltCard } from './TiltCard';
 import { AppIcon3D } from './Icon3D';
+import { getNativeBridge } from '../services/androidBridge';
 interface OnboardingOverlayProps {
   nativeNotification?: { needed: boolean; granted: boolean };
   onComplete: () => void;
@@ -47,7 +48,7 @@ export const OnboardingOverlay: React.FC<OnboardingOverlayProps> = ({
 
   const handleRequestNotification = async () => {
     if (nativeAndroid) {
-      window.Android?.requestNotificationPermission?.();
+      getNativeBridge()?.requestNotificationPermission?.();
       return;
     }
     if (typeof window === 'undefined' || !('Notification' in window)) {

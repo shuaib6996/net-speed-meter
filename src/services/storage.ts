@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingComplete: false,
   dailyDataLimitBytes: 0,
   dailyDataScope: 'mobile',
+  trackingStartDate: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -48,7 +49,20 @@ function writeJson<T>(key: string, value: T): void {
 
 export function loadSettings(): AppSettings {
   const saved = readJson<Partial<AppSettings>>(KEYS.SETTINGS, {});
-  return { ...DEFAULT_SETTINGS, ...saved };
+  const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+  if (!merged.trackingStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(merged.trackingStartDate)) {
+    merged.trackingStartDate = getTodayKey();
+    writeJson(KEYS.SETTINGS, merged);
+  }
+  return merged;
+}
+
+export function filterUsageSinceDate(
+  rows: DataUsageEntity[],
+  startDate: string
+): DataUsageEntity[] {
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return rows;
+  return rows.filter((row) => String(row.date || '') >= startDate);
 }
 
 export function saveSettings(settings: AppSettings): void {
@@ -74,7 +88,8 @@ export function getTestHistory(): SpeedTestHistoryEntity[] {
 
 export function addTestHistory(entry: Omit<SpeedTestHistoryEntity, 'id'>): SpeedTestHistoryEntity {
   const existing = readJson<SpeedTestHistoryEntity[]>(KEYS.TEST_HISTORY, []);
-  const nextId = existing.length > 0 ? Math.max(...existing.map((e) => e.id)) + 1 : 1;
+  const nextId =
+    existing.length > 0 ? Math.max(...existing.map((e) => Number(e.id) || 0)) + 1 : 1;
   const saved: SpeedTestHistoryEntity = { ...entry, id: nextId };
   writeJson(KEYS.TEST_HISTORY, [saved, ...existing].slice(0, 200));
   return saved;
@@ -90,24 +105,39 @@ export function deleteTestHistoryByIds(ids: number[]): void {
 
 // ── Data Usage ──
 
-export function getDataUsageHistory(days: number = 180): DataUsageEntity[] {
-  const rows = readJson<DataUsageEntity[]>(KEYS.DATA_USAGE, []).sort((a, b) =>
-    String(b.date).localeCompare(String(a.date))
-  );
-  return rows.slice(0, days);
+export function getDataUsageHistory(
+  days: number = 180,
+  startDate?: string
+): DataUsageEntity[] {
+  const effectiveStart =
+    startDate !== undefined ? startDate : loadSettings().trackingStartDate;
+  const rows = readJson<DataUsageEntity[]>(KEYS.DATA_USAGE, [])
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const filtered = filterUsageSinceDate(rows, effectiveStart);
+  return filtered.slice(0, days);
 }
 
 export function getTodayDataUsage(): DataUsageEntity {
   const today = getTodayKey();
-  const rows = getDataUsageHistory(365);
-  return (
-    rows.find((r) => r.date === today) || {
+  const rows = readJson<DataUsageEntity[]>(KEYS.DATA_USAGE, []);
+  const match = rows.find((r) => r.date === today);
+  if (!match) {
+    return {
       date: today,
       mobileData: 0,
       wifiData: 0,
       totalData: 0,
-    }
-  );
+    };
+  }
+  const mobileData = Math.max(0, Number(match.mobileData) || 0);
+  const wifiData = Math.max(0, Number(match.wifiData) || 0);
+  const totalRaw = Math.max(0, Number(match.totalData) || 0);
+  return {
+    date: today,
+    mobileData,
+    wifiData,
+    totalData: Math.max(totalRaw, mobileData + wifiData),
+  };
 }
 
 export function recordDataUsageBytes(bytes: number, connectionType: string): DataUsageEntity {
@@ -154,7 +184,8 @@ export function deleteDataUsageByDates(dates: string[]): void {
 
 export function appendSpeedLog(entry: Omit<SpeedLogEntity, 'id'>): void {
   const existing = readJson<SpeedLogEntity[]>(KEYS.SPEED_LOG, []);
-  const nextId = existing.length > 0 ? Math.max(...existing.map((e) => e.id)) + 1 : 1;
+  const nextId =
+    existing.length > 0 ? Math.max(...existing.map((e) => Number(e.id) || 0)) + 1 : 1;
   writeJson(KEYS.SPEED_LOG, [{ ...entry, id: nextId }, ...existing].slice(0, 500));
 }
 
@@ -170,7 +201,7 @@ export function mergeTestHistory(
   const seenKeys = new Set(
     existing.map((r) => `${r.timestamp}|${r.downloadResult}|${r.uploadResult}|${r.pingScore}`)
   );
-  let maxId = existing.length > 0 ? Math.max(...existing.map((r) => r.id)) : 0;
+  let maxId = existing.length > 0 ? Math.max(...existing.map((r) => Number(r.id) || 0)) : 0;
   const toAdd: SpeedTestHistoryEntity[] = [];
 
   for (const item of incoming) {
@@ -203,14 +234,14 @@ export function mergeDataUsage(
     const dateKey = String(row.date);
     const prev = byDate.get(dateKey);
     if (!prev) {
+      const mobile = Math.max(0, Number(row.mobileData) || 0);
+      const wifi = Math.max(0, Number(row.wifiData) || 0);
+      const totalRaw = Math.max(0, Number(row.totalData) || 0);
       byDate.set(dateKey, {
         date: dateKey,
-        mobileData: Math.max(0, Number(row.mobileData) || 0),
-        wifiData: Math.max(0, Number(row.wifiData) || 0),
-        totalData: Math.max(
-          0,
-          Number(row.totalData) || (Number(row.mobileData) || 0) + (Number(row.wifiData) || 0)
-        ),
+        mobileData: mobile,
+        wifiData: wifi,
+        totalData: Math.max(totalRaw, mobile + wifi),
       });
       mergedDays += 1;
     } else {

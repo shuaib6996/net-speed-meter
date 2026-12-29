@@ -1,5 +1,5 @@
 import { SpeedTestProgress, SpeedTestResult, SpeedTestServer } from '../types/models';
-import { DEFAULT_SERVERS, fetchNetworkInfo } from './networkInfo';
+import { DEFAULT_SERVERS, detectConnectionType, fetchNetworkInfo } from './networkInfo';
 import { recordDataUsageBytes } from './storage';
 
 interface RunTestCallbacks {
@@ -241,6 +241,7 @@ export async function runSpeedTest(
 
     for (let i = 0; i < dlSizes.length; i++) {
       if (signal.aborted) {
+        await commitUsage(detectConnectionType());
         callbacks.onCancelled();
         return;
       }
@@ -300,7 +301,7 @@ export async function runSpeedTest(
     const dlStats = calcStats(dlSpeedSnapshots.length > 3 ? dlSpeedSnapshots.slice(1) : dlSpeedSnapshots);
     const weightedDlMbps =
       measuredDlSec > 0 ? (measuredDlBytes * 8) / measuredDlSec / 1_000_000 : dlStats.mean;
-    const downloadResult = Math.max(0.1, Number(weightedDlMbps.toFixed(1)));
+    const downloadResult = Math.max(0.01, Number(weightedDlMbps.toFixed(2)));
 
     // ── STAGE 3: UPLOAD (streaming progress, incompressible payload) ──
     const ulSizes = dataSaver
@@ -313,6 +314,7 @@ export async function runSpeedTest(
 
     for (let i = 0; i < ulSizes.length; i++) {
       if (signal.aborted) {
+        await commitUsage(detectConnectionType());
         callbacks.onCancelled();
         return;
       }
@@ -351,6 +353,7 @@ export async function runSpeedTest(
         });
       } catch (err) {
         if ((err as DOMException)?.name === 'AbortError' || signal.aborted) {
+          await commitUsage(detectConnectionType());
           callbacks.onCancelled();
           return;
         }
@@ -362,7 +365,7 @@ export async function runSpeedTest(
 
     const uploadResult =
       measuredUlSec > 0
-        ? Math.max(0.1, Number(((measuredUlBytes * 8) / measuredUlSec / 1_000_000).toFixed(1)))
+        ? Math.max(0.01, Number(((measuredUlBytes * 8) / measuredUlSec / 1_000_000).toFixed(2)))
         : 0;
 
     const netInfo = await netInfoPromise;
@@ -387,13 +390,33 @@ export async function runSpeedTest(
     });
   } catch (err) {
     if ((err as DOMException)?.name === 'AbortError' || signal.aborted) {
+      await commitUsage(detectConnectionType());
       callbacks.onCancelled();
       return;
     }
-    // Only fall back to simulation if real measurement couldn't finish at all; clearly mark simulated
+    // If real bytes were already downloaded after ping succeeded, show an honest error instead of fake simulated metrics
+    if (totalBytesTransferred > 0) {
+      const netInfo = await netInfoPromise;
+      await commitUsage(netInfo.connectionType);
+      callbacks.onResult({
+        downloadResult: 0,
+        uploadResult: 0,
+        pingScore: 0,
+        jitter: 0,
+        packetLoss: 100,
+        stabilityIndex: 0,
+        ispName: netInfo.ispName,
+        connectionType: netInfo.connectionType,
+        serverLocation: server.location,
+        timestamp: Date.now(),
+        error: 'Speed test was interrupted by a network error. Please try again.',
+      });
+      return;
+    }
+    // Only fall back to simulation if real endpoints couldn't start at all; clearly mark simulated
     await runSimulatedSpeedTest(server, signal, netInfoPromise, callbacks);
   } finally {
-    // Guarantees partial bytes transferred are logged even on cancel or unexpected error
+    // Guarantees partial bytes transferred are logged even on unexpected error
     await commitUsage();
   }
 }

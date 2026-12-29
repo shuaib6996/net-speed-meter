@@ -10,6 +10,7 @@ import {
   saveSettings,
 } from './storage';
 import { shareNativeFile } from './androidBridge';
+import { getTodayKey } from '../utils/formatters';
 
 export interface NetSpeedBackupPayload {
   app: 'NetSpeed Meter';
@@ -62,7 +63,7 @@ export function exportTestHistoryCSV(history: SpeedTestHistoryEntity[]): void {
   const rows = history.map((item) => {
     const dt = new Date(item.timestamp);
     return [
-      dt.toISOString().slice(0, 10),
+      getTodayKey(dt),
       dt.toTimeString().slice(0, 8),
       item.downloadResult.toFixed(2),
       item.uploadResult.toFixed(2),
@@ -80,7 +81,7 @@ export function exportTestHistoryCSV(history: SpeedTestHistoryEntity[]): void {
   });
 
   const csv = [headers.join(','), ...rows].join('\n');
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = getTodayKey();
   triggerDownload(csv, 'text/csv;charset=utf-8;', `netspeed-history-${stamp}.csv`);
 }
 
@@ -98,7 +99,7 @@ export function exportBackupJSON(
     dataUsage,
   };
   const jsonText = JSON.stringify(payload, null, 2);
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = getTodayKey();
   triggerDownload(jsonText, 'application/json;charset=utf-8;', `netspeed-backup-${stamp}.json`);
 }
 
@@ -116,12 +117,16 @@ function isValidTestRow(row: unknown): row is SpeedTestHistoryEntity {
   return (
     typeof r.timestamp === 'number' &&
     Number.isFinite(r.timestamp) &&
+    r.timestamp > 0 &&
     typeof r.downloadResult === 'number' &&
     Number.isFinite(r.downloadResult) &&
+    r.downloadResult >= 0 &&
     typeof r.uploadResult === 'number' &&
     Number.isFinite(r.uploadResult) &&
+    r.uploadResult >= 0 &&
     typeof r.pingScore === 'number' &&
-    Number.isFinite(r.pingScore)
+    Number.isFinite(r.pingScore) &&
+    r.pingScore >= 0
   );
 }
 
@@ -175,11 +180,34 @@ export function importBackupJSON(rawText: string): ImportSummary {
         incoming.dailyDataScope === 'mobile' || incoming.dailyDataScope === 'total'
           ? incoming.dailyDataScope
           : nextSettings.dailyDataScope,
+      selectedServerId:
+        typeof incoming.selectedServerId === 'string' &&
+        ['cloudflare', 'quick', 'throughput', 'latency'].includes(incoming.selectedServerId)
+          ? incoming.selectedServerId
+          : nextSettings.selectedServerId,
       dataSaver:
         typeof incoming.dataSaver === 'boolean' ? incoming.dataSaver : nextSettings.dataSaver,
+      trackingStartDate:
+        typeof incoming.trackingStartDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(incoming.trackingStartDate)
+          ? incoming.trackingStartDate
+          : nextSettings.trackingStartDate,
     };
-    saveSettings(nextSettings);
   }
+
+  // Ensure imported older history rows are immediately visible instead of hidden by a new device's today date
+  if (rawUsage.length > 0) {
+    const earliestImported = rawUsage
+      .map((u) => String(u.date))
+      .sort((a, b) => a.localeCompare(b))[0];
+    if (
+      earliestImported &&
+      (!nextSettings.trackingStartDate || earliestImported < nextSettings.trackingStartDate)
+    ) {
+      nextSettings = { ...nextSettings, trackingStartDate: earliestImported };
+    }
+  }
+  saveSettings(nextSettings);
 
   return {
     testsAdded: testResult.added,

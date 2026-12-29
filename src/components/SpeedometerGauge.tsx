@@ -127,13 +127,13 @@ export const SpeedometerGauge: React.FC<SpeedometerGaugeProps> = ({
     });
   }, [stops]);
 
-  // Scale numerals tucked neatly inside the tick ring
+  // Scale numerals tucked neatly inside the tick ring with generous center clearance
   const scaleLabels = useMemo(() => {
     const segments = stops.length - 1;
     return stops.map((stopVal, idx) => {
       const frac = idx / segments;
       const deg = START_DEG + frac * SWEEP_DEG;
-      const pos = polarToCartesian(CX, CY, RADIUS - 33, deg);
+      const pos = polarToCartesian(CX, CY, RADIUS - 30, deg);
       const text = stopVal >= 1000 ? `${stopVal / 1000}G` : String(stopVal);
       return { x: pos.x, y: pos.y, text, frac };
     });
@@ -154,6 +154,7 @@ export const SpeedometerGauge: React.FC<SpeedometerGaugeProps> = ({
   const activeTipColor =
     fraction < 0.35 ? strokeStops.c1 : fraction < 0.72 ? strokeStops.c2 : strokeStops.c3;
 
+  const hasProgress = fraction > 0.004;
   const dashValue = `${(fraction * 100).toFixed(2)} 100`;
 
   return (
@@ -162,183 +163,191 @@ export const SpeedometerGauge: React.FC<SpeedometerGaugeProps> = ({
       role="img"
       aria-label={`${ariaLabel}: ${label} ${displayValue} ${unit}`}
     >
-      <svg viewBox="0 0 300 256" className="sg-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={strokeStops.c1} />
-            <stop offset="50%" stopColor={strokeStops.c2} />
-            <stop offset="100%" stopColor={strokeStops.c3} />
-          </linearGradient>
+      <div className="sg-dial">
+        <svg viewBox="0 0 300 250" className="sg-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={strokeStops.c1} />
+              <stop offset="50%" stopColor={strokeStops.c2} />
+              <stop offset="100%" stopColor={strokeStops.c3} />
+            </linearGradient>
 
-          <radialGradient id={haloId} cx="50%" cy="54%" r="48%">
-            <stop offset="0%" stopColor={strokeStops.c2} stopOpacity={active ? '0.20' : '0.11'} />
-            <stop offset="55%" stopColor={strokeStops.c3} stopOpacity={active ? '0.09' : '0.04'} />
-            <stop offset="100%" stopColor={strokeStops.c3} stopOpacity="0" />
-          </radialGradient>
+            <radialGradient id={haloId} cx="50%" cy="54%" r="48%">
+              <stop offset="0%" stopColor={strokeStops.c2} stopOpacity={active ? '0.20' : '0.11'} />
+              <stop offset="55%" stopColor={strokeStops.c3} stopOpacity={active ? '0.09' : '0.04'} />
+              <stop offset="100%" stopColor={strokeStops.c3} stopOpacity="0" />
+            </radialGradient>
 
-          <filter id={glowId} x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
+            <filter id={glowId} x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
 
-        {/* Soft ambient radial aura behind dial */}
-        <circle cx={CX} cy={CY} r={RADIUS + 20} fill={`url(#${haloId})`} />
+          {/* Soft ambient radial aura behind dial */}
+          <circle cx={CX} cy={CY} r={RADIUS + 20} fill={`url(#${haloId})`} />
 
-        {/* Recessed outer bezel hairline */}
-        <path
-          d={outerBezelPath}
-          fill="none"
-          stroke="var(--border)"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          strokeDasharray="3 5"
-          opacity="0.7"
-        />
+          {/* Recessed outer bezel hairline */}
+          <path
+            d={outerBezelPath}
+            fill="none"
+            stroke="var(--border)"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            strokeDasharray="3 5"
+            opacity="0.7"
+          />
 
-        {/* Delicate inner dashed depth ring */}
-        <path
-          d={innerRingPath}
-          fill="none"
-          stroke="var(--border)"
-          strokeWidth="1"
-          opacity="0.38"
-        />
+          {/* Delicate inner dashed depth ring */}
+          <path
+            d={innerRingPath}
+            fill="none"
+            stroke="var(--border)"
+            strokeWidth="1"
+            opacity="0.38"
+          />
 
-        {/* Base track groove */}
-        <path
-          d={fullArcPath}
-          fill="none"
-          stroke="var(--track-stroke)"
-          strokeWidth="13"
-          strokeLinecap="round"
-          pathLength={100}
-        />
+          {/* Base track groove */}
+          <path
+            d={fullArcPath}
+            fill="none"
+            stroke="var(--track-stroke)"
+            strokeWidth="13"
+            strokeLinecap="round"
+            pathLength={100}
+          />
 
-        {/* Subtle recessed dark inner track shadow line */}
-        <path
-          d={fullArcPath}
-          fill="none"
-          stroke="rgba(0,0,0,0.16)"
-          strokeWidth="7"
-          strokeLinecap="round"
-          pathLength={100}
-        />
+          {/* Subtle recessed dark inner track shadow line */}
+          <path
+            d={fullArcPath}
+            fill="none"
+            stroke="rgba(0,0,0,0.16)"
+            strokeWidth="7"
+            strokeLinecap="round"
+            pathLength={100}
+          />
 
-        {/* Radial tick marks (lit dynamically up to current speed) */}
-        {ticks.map((t, i) => {
-          const isLit = fraction > 0 && t.frac <= fraction + 0.005;
-          return (
-            <line
-              key={i}
-              x1={t.x1}
-              y1={t.y1}
-              x2={t.x2}
-              y2={t.y2}
-              stroke={isLit ? (t.frac < 0.35 ? strokeStops.c1 : t.frac < 0.72 ? strokeStops.c2 : strokeStops.c3) : t.isMajor ? 'var(--border-strong)' : 'var(--track-stroke)'}
-              strokeWidth={t.isMajor ? 2.2 : t.isMid ? 1.5 : 1}
+          {/* Radial tick marks (lit dynamically up to current speed) */}
+          {ticks.map((t, i) => {
+            const isLit = hasProgress && t.frac <= fraction + 0.005;
+            return (
+              <line
+                key={i}
+                x1={t.x1}
+                y1={t.y1}
+                x2={t.x2}
+                y2={t.y2}
+                stroke={isLit ? (t.frac < 0.35 ? strokeStops.c1 : t.frac < 0.72 ? strokeStops.c2 : strokeStops.c3) : t.isMajor ? 'var(--border-strong)' : 'var(--track-stroke)'}
+                strokeWidth={t.isMajor ? 2.2 : t.isMid ? 1.5 : 1}
+                strokeLinecap="round"
+                opacity={isLit ? 0.95 : t.isMajor ? 0.85 : 0.55}
+                style={{ transition: 'stroke 180ms ease, opacity 180ms ease' }}
+              />
+            );
+          })}
+
+          {/* Scale numerals */}
+          {scaleLabels.map((lbl, i) => {
+            const isLit = hasProgress && lbl.frac <= fraction + 0.015;
+            return (
+              <text
+                key={i}
+                x={lbl.x}
+                y={lbl.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                className={`sg-scale-num${isLit ? ' lit' : ''}`}
+              >
+                {lbl.text}
+              </text>
+            );
+          })}
+
+          {/* Blurred luminous glow arc underneath active stroke */}
+          {hasProgress && (
+            <path
+              d={fullArcPath}
+              fill="none"
+              stroke={`url(#${gradId})`}
+              strokeWidth="15"
               strokeLinecap="round"
-              opacity={isLit ? 0.95 : t.isMajor ? 0.85 : 0.55}
-              style={{ transition: 'stroke 180ms ease, opacity 180ms ease' }}
+              pathLength={100}
+              strokeDasharray={dashValue}
+              opacity={active ? 0.58 : 0.38}
+              filter={`url(#${glowId})`}
+              className="sg-arc-transition"
             />
-          );
-        })}
+          )}
 
-        {/* Scale numerals */}
-        {scaleLabels.map((lbl, i) => {
-          const isLit = fraction > 0 && lbl.frac <= fraction + 0.015;
-          return (
-            <text
-              key={i}
-              x={lbl.x}
-              y={lbl.y}
-              textAnchor="middle"
-              dominantBaseline="central"
-              className={`sg-scale-num${isLit ? ' lit' : ''}`}
-            >
-              {lbl.text}
-            </text>
-          );
-        })}
+          {/* Primary crisp aurora progress arc (guarded so Chromium never draws stray end-cap dot at 0) */}
+          {hasProgress && (
+            <path
+              d={fullArcPath}
+              fill="none"
+              stroke={`url(#${gradId})`}
+              strokeWidth="12"
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray={dashValue}
+              className="sg-arc-transition"
+            />
+          )}
 
-        {/* Blurred luminous glow arc underneath active stroke */}
-        {fraction > 0 && (
-          <path
-            d={fullArcPath}
-            fill="none"
-            stroke={`url(#${gradId})`}
-            strokeWidth="15"
-            strokeLinecap="round"
-            pathLength={100}
-            strokeDasharray={dashValue}
-            opacity={active ? 0.58 : 0.38}
-            filter={`url(#${glowId})`}
-            className="sg-arc-transition"
-          />
-        )}
+          {/* Delicate inner specular highlight ribbon on active arc */}
+          {fraction > 0.015 && (
+            <path
+              d={fullArcPath}
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray={dashValue}
+              opacity="0.34"
+              className="sg-arc-transition"
+            />
+          )}
 
-        {/* Primary crisp aurora progress arc */}
-        <path
-          d={fullArcPath}
-          fill="none"
-          stroke={`url(#${gradId})`}
-          strokeWidth="12"
-          strokeLinecap="round"
-          pathLength={100}
-          strokeDasharray={dashValue}
-          className="sg-arc-transition"
-        />
+          {/* Sleek riding pointer chevron & glowing beacon dot */}
+          <g className="sg-beacon-group">
+            <polygon
+              points={`${ptrTip.x.toFixed(2)},${ptrTip.y.toFixed(2)} ${ptrLeft.x.toFixed(2)},${ptrLeft.y.toFixed(2)} ${ptrRight.x.toFixed(2)},${ptrRight.y.toFixed(2)}`}
+              fill={strokeStops.tip}
+              opacity={hasProgress ? 0.92 : 0.45}
+            />
+            <circle
+              cx={tipPos.x}
+              cy={tipPos.y}
+              r={active ? 10 : 8}
+              fill={activeTipColor}
+              opacity={hasProgress ? 0.28 : 0.14}
+            />
+            <circle
+              cx={tipPos.x}
+              cy={tipPos.y}
+              r="4.8"
+              fill={strokeStops.tip}
+              stroke={activeTipColor}
+              strokeWidth="2.4"
+            />
+          </g>
+        </svg>
 
-        {/* Delicate inner specular highlight ribbon on active arc */}
-        {fraction > 0.015 && (
-          <path
-            d={fullArcPath}
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            pathLength={100}
-            strokeDasharray={dashValue}
-            opacity="0.34"
-            className="sg-arc-transition"
-          />
-        )}
+        {/* Center Digital Readout — strictly value + unit so it never collides with ticks or scale */}
+        <div className="sg-readout">
+          <span className="sg-value mono">{displayValue}</span>
+          <span className="sg-unit" style={{ color: strokeStops.unitColor }}>
+            {unit}
+          </span>
+        </div>
+      </div>
 
-        {/* Sleek riding pointer chevron & glowing beacon dot */}
-        <g className="sg-beacon-group">
-          <polygon
-            points={`${ptrTip.x.toFixed(2)},${ptrTip.y.toFixed(2)} ${ptrLeft.x.toFixed(2)},${ptrLeft.y.toFixed(2)} ${ptrRight.x.toFixed(2)},${ptrRight.y.toFixed(2)}`}
-            fill={strokeStops.tip}
-            opacity={fraction > 0 ? 0.92 : 0.45}
-          />
-          <circle
-            cx={tipPos.x}
-            cy={tipPos.y}
-            r={active ? 10 : 8}
-            fill={activeTipColor}
-            opacity={fraction > 0 ? 0.28 : 0.14}
-          />
-          <circle
-            cx={tipPos.x}
-            cy={tipPos.y}
-            r="4.8"
-            fill={strokeStops.tip}
-            stroke={activeTipColor}
-            strokeWidth="2.4"
-          />
-        </g>
-      </svg>
-
-      {/* Center Digital Readout */}
-      <div className="sg-readout">
+      {/* Stage label & progress/peak caption rendered cleanly below the dial */}
+      <div className="sg-footer">
         <span className="sg-label">{label}</span>
-        <span className="sg-value mono">{displayValue}</span>
-        <span className="sg-unit" style={{ color: strokeStops.unitColor }}>
-          {unit}
-        </span>
         {caption && <span className="sg-caption mono">{caption}</span>}
       </div>
     </div>

@@ -99,6 +99,7 @@ export interface AppSettings {
   onboardingComplete: boolean;
   dailyDataLimitBytes: number; // 0 = disabled
   dailyDataScope: DataLimitScope;
+  trackingStartDate: string; // YYYY-MM-DD (hides usage recorded before this date)
 }
 
 export interface DataUsageViewRow {

@@ -11,6 +11,7 @@ import {
 } from '../types/models';
 import {
   convertToKbps,
+  formatDataSize,
   formatDateRelative,
   formatSpeedWithUnit,
   getGrade,
@@ -129,11 +130,7 @@ export const HomePanel: React.FC<HomePanelProps> = ({
             : 0;
   const quickEta = formatDownloadEta(selectedSizeMB, effectiveMbps);
 
-  const totalMB = todayUsage.totalData / (1024 * 1024);
-  const usageDisplay =
-    totalMB >= 1024
-      ? `${(totalMB / 1024).toFixed(2)} GB`
-      : `${totalMB.toFixed(1)} MB`;
+  const usageDisplay = formatDataSize(todayUsage.totalData);
 
   const visibleRecent = recentTests.slice(0, 3);
   const completeGrade =

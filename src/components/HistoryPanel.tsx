@@ -29,8 +29,9 @@ interface HistoryPanelProps {
   dailyDataLimitBytes: number;
   dailyDataScope: DataLimitScope;
   displayUnit: SpeedUnit;
-  onRequestDeleteTests: (ids: number[]) => void;
-  onRequestDeleteDataUsage: (dates: string[]) => void;
+  initialView?: HistoryView;
+  onRequestDeleteTests: (ids: number[], onConfirmed?: () => void) => void;
+  onRequestDeleteDataUsage: (dates: string[], onConfirmed?: () => void) => void;
   onExportCSV: () => void;
   onRunTest: () => void;
 }
@@ -56,12 +57,16 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   dailyDataLimitBytes,
   dailyDataScope,
   displayUnit,
+  initialView = 'dataUsage',
   onRequestDeleteTests,
   onRequestDeleteDataUsage,
   onExportCSV,
   onRunTest,
 }) => {
-  const [view, setView] = useState<HistoryView>('dataUsage');
+  const [view, setView] = useState<HistoryView>(initialView);
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
   const [dataTab, setDataTab] = useState<DataUsageTab>('daily');
   const [isAreaEditMode, setIsAreaEditMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -182,9 +187,13 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
       ctx.fill();
     };
 
+    const minLabelW = dataTab === 'weekly' ? 50 : 44;
+    const labelStep = Math.max(1, Math.ceil(minLabelW / Math.max(1, barWidth + barGap)));
+    const lastIdx = chartRows.length - 1;
+
     chartRows.forEach((d, idx) => {
       const x = offsetX + idx * (barWidth + barGap);
-      const totalH = Math.max(3, (d.totalData / maxBytes) * ph);
+      const totalH = d.totalData > 0 ? Math.max(3, (d.totalData / maxBytes) * ph) : 0;
       const wifiH = d.totalData > 0 ? (d.wifiData / d.totalData) * totalH : 0;
       const mobileH = Math.max(0, totalH - wifiH);
       const baseBottom = pad.top + ph;
@@ -212,15 +221,19 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
         drawRoundedTopRect(x, mobTop, barWidth, mobileH, 6);
       }
 
-      // Round top caps cleanly by masking top corners subtly with bar label spacing
-      ctx.fillStyle = labelColor;
-      ctx.font = `10px ${monoFont}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        formatDataChartLabel(d.date, dataTab),
-        x + barWidth / 2,
-        displayH - 10
-      );
+      // Draw only spaced X-axis labels (always showing the newest bar) to prevent crowding
+      const shouldDrawLabel =
+        idx === lastIdx || ((lastIdx - idx) % labelStep === 0 && lastIdx - idx >= labelStep);
+      if (shouldDrawLabel) {
+        ctx.fillStyle = labelColor;
+        ctx.font = `10px ${monoFont}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          formatDataChartLabel(d.date, dataTab),
+          x + barWidth / 2,
+          displayH - 10
+        );
+      }
     });
   }, [view, groupedData, dataTab]);
 
@@ -268,16 +281,18 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
   const handleBulkDeleteArea = () => {
     if (selectedIds.length === 0) return;
-    onRequestDeleteTests(selectedIds);
-    setSelectedIds([]);
-    setIsAreaEditMode(false);
+    onRequestDeleteTests(selectedIds, () => {
+      setSelectedIds([]);
+      setIsAreaEditMode(false);
+    });
   };
 
   const handleBulkDeleteData = () => {
     if (selectedDataIds.length === 0) return;
-    onRequestDeleteDataUsage(getDatesForIds(selectedDataIds));
-    setSelectedDataIds([]);
-    setIsDataEditMode(false);
+    onRequestDeleteDataUsage(getDatesForIds(selectedDataIds), () => {
+      setSelectedDataIds([]);
+      setIsDataEditMode(false);
+    });
   };
 
   const avgDlFmt = formatSpeedWithUnit(areaAverages.dl * 1000, displayUnit);
@@ -433,11 +448,12 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   todayUsage={todayUsage}
                   limitBytes={dailyDataLimitBytes}
                   scope={dailyDataScope}
+                  labelNote={dataTab !== 'daily' ? 'today' : undefined}
                 />
               </TiltCard>
 
               <TiltCard accent="blue" maxTilt={5} aria-label="Usage Trend Chart">
-                <div className="card-header">
+                <div className="card-header chart-card-header">
                   <div className="card-title-row">
                     <Icon3DBadge accent="blue" size="sm">
                       <svg viewBox="0 0 24 24">
@@ -567,13 +583,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     <span className="summary-num total">
                       {areaAverages.dl > 0 ? avgDlFmt.value : '--'}
                     </span>
-                    <span className="summary-lbl">Avg Down ({displayUnit})</span>
+                    <span className="summary-lbl">
+                      Avg Down ({areaAverages.dl > 0 ? avgDlFmt.unit || displayUnit : displayUnit})
+                    </span>
                   </div>
                   <div className="summary-col">
                     <span className="summary-num wifi">
                       {areaAverages.ul > 0 ? avgUlFmt.value : '--'}
                     </span>
-                    <span className="summary-lbl">Avg Up ({displayUnit})</span>
+                    <span className="summary-lbl">
+                      Avg Up ({areaAverages.ul > 0 ? avgUlFmt.unit || displayUnit : displayUnit})
+                    </span>
                   </div>
                   <div className="summary-col">
                     <span className="summary-num">{Math.round(areaAverages.ping)}</span>

@@ -6,6 +6,7 @@ import {
   renderResultShareCardDataUrl,
 } from '../utils/shareCard';
 import { shareNativeFile } from '../services/androidBridge';
+import { getTodayKey } from '../utils/formatters';
 import { TiltCard } from './TiltCard';
 
 interface ShareCardModalProps {
@@ -39,7 +40,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
   if (!open || !result || !dataUrl) return null;
 
-  const stamp = new Date(result.timestamp || Date.now()).toISOString().slice(0, 10);
+  const stamp = getTodayKey(new Date(result.timestamp || Date.now()));
   const filename = `netspeed-result-${stamp}.png`;
 
   const handleDownload = () => {

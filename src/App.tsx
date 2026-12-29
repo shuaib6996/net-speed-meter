@@ -19,6 +19,7 @@ import {
   clearAllData,
   deleteDataUsageByDates,
   deleteTestHistoryByIds,
+  filterUsageSinceDate,
   getDataUsageHistory,
   getTestHistory,
   getTodayDataUsage,
@@ -60,8 +61,10 @@ import {
   NativePermissionStatus,
   normalizeSpeedUnit,
   parseBridgePayload,
+  sanitizeNativeUsageHistory,
 } from './services/androidBridge';
-import { convertToKbps } from './utils/formatters';
+import { convertToKbps, getTodayKey } from './utils/formatters';
+import { getDailyDataLimitStatus } from './utils/speedInsights';
 
 const MAX_GRAPH_POINTS = 80;
 
@@ -138,8 +141,21 @@ export function App() {
     return initial.serviceEnabled && (nativeMode || initial.autoStart);
   });
   const [activePanel, setActivePanel] = useState<PanelId>('panelHome');
+  const [historyInitialView, setHistoryInitialView] = useState<'dataUsage' | 'areaTest'>('dataUsage');
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() =>
     nativeMode ? false : !loadSettings().onboardingComplete
+  );
+  const onboardingSkippedRef = useRef<boolean>(
+    (() => {
+      try {
+        return (
+          typeof sessionStorage !== 'undefined' &&
+          sessionStorage.getItem('netspeed_onboarding_skipped') === '1'
+        );
+      } catch {
+        return false;
+      }
+    })()
   );
   const [nativeNotifPerm, setNativeNotifPerm] = useState<{
     needed: boolean;
@@ -165,7 +181,12 @@ export function App() {
 
   const [todayUsage, setTodayUsage] = useState<DataUsageEntity>(() => getTodayDataUsage());
   const [testHistory, setTestHistory] = useState<SpeedTestHistoryEntity[]>(() => getTestHistory());
-  const [dataUsage, setDataUsage] = useState<DataUsageEntity[]>(() => getDataUsageHistory(180));
+  const [dataUsage, setDataUsage] = useState<DataUsageEntity[]>(() =>
+    getDataUsageHistory(180, settings.trackingStartDate)
+  );
+  const trackingStartDateRef = useRef<string>(settings.trackingStartDate);
+  const lastLimitAlertLevelRef = useRef<'ok' | 'warning' | 'exceeded'>('ok');
+  const deleteSyncTimerRef = useRef<number | undefined>(undefined);
   const [shareModalResult, setShareModalResult] = useState<SpeedTestResult | null>(null);
   const [showResultModal, setShowResultModal] = useState(false);
   const returnToResultRef = useRef(false);
@@ -196,6 +217,7 @@ export function App() {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (deleteSyncTimerRef.current) window.clearTimeout(deleteSyncTimerRef.current);
       abortControllerRef.current?.abort();
     };
   }, []);
@@ -203,6 +225,29 @@ export function App() {
   useEffect(() => {
     activePanelRef.current = activePanel;
   }, [activePanel]);
+
+  useEffect(() => {
+    trackingStartDateRef.current = settings.trackingStartDate;
+  }, [settings.trackingStartDate]);
+
+  useEffect(() => {
+    const status = getDailyDataLimitStatus(
+      todayUsage,
+      settings.dailyDataLimitBytes,
+      settings.dailyDataScope
+    );
+    if (!status.enabled) {
+      lastLimitAlertLevelRef.current = 'ok';
+      return;
+    }
+    const prev = lastLimitAlertLevelRef.current;
+    lastLimitAlertLevelRef.current = status.level;
+    if (status.level === 'exceeded' && prev !== 'exceeded') {
+      showToast(`Daily ${status.scopeLabel} limit reached!`, 'error');
+    } else if (status.level === 'warning' && prev === 'ok') {
+      showToast(`Daily ${status.scopeLabel} usage reached 80%`, 'info');
+    }
+  }, [todayUsage, settings.dailyDataLimitBytes, settings.dailyDataScope, showToast]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.darkMode ? 'dark' : 'light');
@@ -223,7 +268,7 @@ export function App() {
     setNetworkInfo(info);
     setTodayUsage(getTodayDataUsage());
     setTestHistory(getTestHistory());
-    setDataUsage(getDataUsageHistory(180));
+    setDataUsage(getDataUsageHistory(180, trackingStartDateRef.current));
     const est = estimateLiveBrowserMetrics();
     if (est.downloadKbps > 0) {
       setLiveSpeed({
@@ -272,8 +317,11 @@ export function App() {
     window.onDataUsageUpdate = window.onDataUsageResult;
 
     window.onDataUsageHistory = (raw) => {
-      const rows = parseBridgePayload<DataUsageEntity[]>(raw);
-      if (Array.isArray(rows)) setDataUsage(rows);
+      const rows = parseBridgePayload<unknown[]>(raw);
+      if (Array.isArray(rows)) {
+        const sanitized = sanitizeNativeUsageHistory(rows);
+        setDataUsage(filterUsageSinceDate(sanitized, trackingStartDateRef.current));
+      }
     };
 
     window.onHistoryResult = (raw) => {
@@ -307,7 +355,7 @@ export function App() {
       setTestHistory([]);
       setDataUsage([]);
       setTodayUsage({
-        date: new Date().toISOString().slice(0, 10),
+        date: getTodayKey(),
         mobileData: 0,
         wifiData: 0,
         totalData: 0,
@@ -327,7 +375,8 @@ export function App() {
       const granted = Boolean(status.notification?.granted);
       setNativeNotifPerm({ needed, granted });
       const notifBlocked = needed && !granted;
-      setShowOnboarding(!status.onboardingComplete || notifBlocked);
+      const skipped = Boolean(onboardingSkippedRef.current);
+      setShowOnboarding(!skipped && (!status.onboardingComplete || notifBlocked));
       if (status.onboardingComplete && !notifBlocked) {
         void refreshAllData(false);
       }
@@ -348,12 +397,12 @@ export function App() {
     window.backendReady = () => {
       setSettings((prev) => loadNativeSettings(prev));
       void refreshAllData(false);
-      window.Android?.checkPermissionStatus?.();
+      getNativeBridge()?.checkPermissionStatus?.();
     };
 
     setSettings((prev) => loadNativeSettings(prev));
     void refreshAllData(false);
-    window.Android?.checkPermissionStatus?.();
+    getNativeBridge()?.checkPermissionStatus?.();
   }, [refreshAllData, showToast]);
 
   useEffect(() => {
@@ -364,7 +413,7 @@ export function App() {
       const sig = detectSignalStrength();
       setNetworkInfo((prev) => ({ ...prev, connectionType: connType, signalStrength: sig }));
 
-      if (!isTesting) {
+      if (!isTesting && stage !== 'complete') {
         const est = estimateLiveBrowserMetrics();
         if (est.downloadKbps > 0) {
           setLiveSpeed({
@@ -379,9 +428,12 @@ export function App() {
     poll();
     const intervalId = window.setInterval(poll, 3000);
     return () => window.clearInterval(intervalId);
-  }, [nativeMode, settings.serviceEnabled, isMonitoringActive, isTesting]);
+  }, [nativeMode, settings.serviceEnabled, isMonitoringActive, isTesting, stage]);
 
-  const switchPanel = (panel: PanelId) => {
+  const switchPanel = (panel: PanelId, targetHistoryView?: 'dataUsage' | 'areaTest') => {
+    if (panel === 'panelHistory') {
+      setHistoryInitialView(targetHistoryView || 'dataUsage');
+    }
     setActivePanel(panel);
     const bridge = getNativeBridge();
     if (bridge) {
@@ -399,7 +451,7 @@ export function App() {
       setTestHistory(getTestHistory());
     } else if (panel === 'panelHistory') {
       setTestHistory(getTestHistory());
-      setDataUsage(getDataUsageHistory(180));
+      setDataUsage(getDataUsageHistory(180, trackingStartDateRef.current));
     }
   };
 
@@ -436,12 +488,31 @@ export function App() {
   const handleDataLimitChange = (bytes: number) => {
     const next = updateSetting('dailyDataLimitBytes', bytes);
     setSettings(next);
+    getNativeBridge()?.saveSettings?.('dailyDataLimitBytes', String(bytes));
     showToast(bytes > 0 ? 'Daily data limit updated' : 'Daily data limit turned off', 'success');
   };
 
   const handleDataLimitScopeChange = (scope: DataLimitScope) => {
     const next = updateSetting('dailyDataScope', scope);
     setSettings(next);
+    getNativeBridge()?.saveSettings?.('dailyDataScope', scope);
+  };
+
+  const handleTrackingStartDateChange = (dateStr: string) => {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+    const today = getTodayKey();
+    const safeDate = dateStr > today ? today : dateStr;
+    trackingStartDateRef.current = safeDate;
+    const next = updateSetting('trackingStartDate', safeDate);
+    setSettings(next);
+    getNativeBridge()?.saveSettings?.('trackingStartDate', safeDate);
+    const bridge = getNativeBridge();
+    if (bridge?.getDataUsageHistory) {
+      bridge.getDataUsageHistory(180);
+    } else {
+      setDataUsage(getDataUsageHistory(180, safeDate));
+    }
+    showToast('Usage start date updated', 'success');
   };
 
   const handleExportCSV = () => {
@@ -463,9 +534,19 @@ export function App() {
       const text = await file.text();
       const summary = importBackupJSON(text);
       setTestHistory(summary.testHistory);
-      setDataUsage(summary.dataUsage);
+      trackingStartDateRef.current = summary.settings.trackingStartDate;
+      setDataUsage(filterUsageSinceDate(summary.dataUsage, summary.settings.trackingStartDate));
       setTodayUsage(getTodayDataUsage());
       setSettings(summary.settings);
+      const bridge = getNativeBridge();
+      if (bridge?.saveSettings) {
+        bridge.saveSettings('unitPreference', summary.settings.unitPreference);
+        bridge.saveSettings('dailyDataLimitBytes', String(summary.settings.dailyDataLimitBytes));
+        bridge.saveSettings('dailyDataScope', summary.settings.dailyDataScope);
+        bridge.saveSettings('dataSaver', String(summary.settings.dataSaver));
+        bridge.saveSettings('selectedServerId', summary.settings.selectedServerId);
+        bridge.saveSettings('trackingStartDate', summary.settings.trackingStartDate);
+      }
       showToast(
         `Restored ${summary.testsAdded} tests & ${summary.usageDaysMerged} usage days`,
         'success'
@@ -478,7 +559,9 @@ export function App() {
   const handleSelectServer = (id: string) => {
     const next = updateSetting('selectedServerId', id);
     setSettings(next);
-    getNativeBridge()?.selectServer?.(id);
+    const bridge = getNativeBridge();
+    bridge?.saveSettings?.('selectedServerId', id);
+    bridge?.selectServer?.(id);
   };
 
   const handleRestartMonitor = () => {
@@ -499,19 +582,26 @@ export function App() {
     const next = updateSetting('onboardingComplete', true);
     setSettings(next);
     setShowOnboarding(false);
-    if (window.Android?.completeOnboarding) {
-      window.Android.completeOnboarding();
+    const bridge = getNativeBridge();
+    if (bridge?.completeOnboarding) {
+      bridge.completeOnboarding();
     } else {
       void refreshAllData(true);
     }
   };
 
   const handleSkipOnboarding = () => {
+    onboardingSkippedRef.current = true;
+    try {
+      sessionStorage.setItem('netspeed_onboarding_skipped', '1');
+    } catch {
+      // Ignore storage restrictions
+    }
     setShowOnboarding(false);
   };
 
   const syncUsageState = () => {
-    setDataUsage(getDataUsageHistory(180));
+    setDataUsage(getDataUsageHistory(180, trackingStartDateRef.current));
     setTodayUsage(getTodayDataUsage());
   };
 
@@ -731,7 +821,7 @@ export function App() {
     setShareModalResult(res);
   };
 
-  const requestDeleteTests = (ids: number[]) => {
+  const requestDeleteTests = (ids: number[], onConfirmed?: () => void) => {
     setPendingConfirm({
       title: 'Delete Test History',
       message:
@@ -752,13 +842,14 @@ export function App() {
           deleteTestHistoryByIds(ids);
           setTestHistory(getTestHistory());
         }
+        onConfirmed?.();
         setPendingConfirm(null);
         showToast('History deleted', 'success');
       },
     });
   };
 
-  const requestDeleteDataUsage = (dates: string[]) => {
+  const requestDeleteDataUsage = (dates: string[], onConfirmed?: () => void) => {
     setPendingConfirm({
       title: 'Delete Data Usage',
       message:
@@ -772,12 +863,17 @@ export function App() {
           bridge.deleteDataUsageHistory(JSON.stringify(dates));
           const dateSet = new Set(dates);
           setDataUsage((prev) => prev.filter((row) => !dateSet.has(row.date)));
-          bridge.getDataUsage?.();
-          bridge.getDataUsageHistory?.(180);
+          if (deleteSyncTimerRef.current) window.clearTimeout(deleteSyncTimerRef.current);
+          // Delay Room DB reload slightly so async native deletion finishes before re-reading
+          deleteSyncTimerRef.current = window.setTimeout(() => {
+            bridge.getDataUsage?.();
+            bridge.getDataUsageHistory?.(180);
+          }, 600);
         } else {
           deleteDataUsageByDates(dates);
           syncUsageState();
         }
+        onConfirmed?.();
         setPendingConfirm(null);
         showToast('Data usage deleted', 'success');
       },
@@ -959,7 +1055,7 @@ export function App() {
                   onCancelTest={handleCancelTest}
                   onShareResult={handleShareResult}
                   onOpenDetails={() => setShowResultModal(true)}
-                  onViewHistory={() => switchPanel('panelHistory')}
+                  onViewHistory={() => switchPanel('panelHistory', 'areaTest')}
                 />
               )}
 
@@ -968,6 +1064,7 @@ export function App() {
                   selectedServerId={settings.selectedServerId}
                   onSelectServer={handleSelectServer}
                   displayUnit={settings.unitPreference}
+                  dataSaver={settings.dataSaver}
                   stage={stage}
                   isRunning={isTesting}
                   progress={progress}
@@ -988,6 +1085,7 @@ export function App() {
                   dailyDataLimitBytes={settings.dailyDataLimitBytes}
                   dailyDataScope={settings.dailyDataScope}
                   displayUnit={settings.unitPreference}
+                  initialView={historyInitialView}
                   onRequestDeleteTests={requestDeleteTests}
                   onRequestDeleteDataUsage={requestDeleteDataUsage}
                   onExportCSV={handleExportCSV}
@@ -1002,6 +1100,7 @@ export function App() {
                   onUnitChange={handleUnitChange}
                   onDataLimitChange={handleDataLimitChange}
                   onDataLimitScopeChange={handleDataLimitScopeChange}
+                  onTrackingStartDateChange={handleTrackingStartDateChange}
                   onExportCSV={handleExportCSV}
                   onExportJSON={handleExportJSON}
                   onImportJSON={handleImportJSON}

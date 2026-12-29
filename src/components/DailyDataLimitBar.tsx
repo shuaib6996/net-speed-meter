@@ -8,6 +8,7 @@ interface DailyDataLimitBarProps {
   limitBytes: number;
   scope: DataLimitScope;
   compact?: boolean;
+  labelNote?: string;
 }
 
 export const DailyDataLimitBar: React.FC<DailyDataLimitBarProps> = ({
@@ -15,6 +16,7 @@ export const DailyDataLimitBar: React.FC<DailyDataLimitBarProps> = ({
   limitBytes,
   scope,
   compact = false,
+  labelNote,
 }) => {
   const status = getDailyDataLimitStatus(todayUsage, limitBytes, scope);
   if (!status.enabled) return null;
@@ -23,7 +25,7 @@ export const DailyDataLimitBar: React.FC<DailyDataLimitBarProps> = ({
     <div className={`limit-bar-wrap${compact ? ' compact' : ''}`}>
       <div className="limit-bar-head">
         <span className="limit-bar-label">
-          Daily {status.scopeLabel} Limit
+          {labelNote ? `Today's ${status.scopeLabel} Limit` : `Daily ${status.scopeLabel} Limit`}
           <span className="meta-sep" aria-hidden="true"> · </span>
           <span className={`limit-status-text ${status.level}`}>{status.statusText}</span>
         </span>

@@ -52,7 +52,7 @@ export function formatSpeedWithUnit(kbps: number, unit: SpeedUnit): { value: str
 }
 
 export function formatDataSize(bytes: number): string {
-  if (!bytes || bytes === 0) return '0 B';
+  if (!bytes || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${Math.round(bytes)} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
@@ -63,6 +63,7 @@ export function formatDateRelative(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
   const diff = now.getTime() - d.getTime();
+  if (diff < -60000) return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   if (diff < 60000) return 'Just now';
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
@@ -123,14 +124,18 @@ export function buildDataUsageView(history: DataUsageEntity[], tab: DataUsageTab
   );
 
   if (tab === 'daily') {
-    return rows.slice(0, 7).map((item) => ({
-      id: item.date,
-      date: item.date,
-      dates: [item.date],
-      mobileData: item.mobileData || 0,
-      wifiData: item.wifiData || 0,
-      totalData: (item.mobileData || 0) + (item.wifiData || 0),
-    }));
+    return rows.slice(0, 7).map((item) => {
+      const mobile = Math.max(0, item.mobileData || 0);
+      const wifi = Math.max(0, item.wifiData || 0);
+      return {
+        id: item.date,
+        date: item.date,
+        dates: [item.date],
+        mobileData: mobile,
+        wifiData: wifi,
+        totalData: Math.max(item.totalData || 0, mobile + wifi),
+      };
+    });
   }
 
   const grouped: Record<string, DataUsageViewRow> = {};

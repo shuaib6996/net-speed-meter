@@ -204,10 +204,10 @@ export function formatDownloadEta(fileSizeMB: number, downloadMbps: number): str
   const seconds = (fileSizeMB * 8) / downloadMbps;
   if (!Number.isFinite(seconds) || seconds <= 0) return '--';
 
-  if (seconds < 60) {
-    return `${Math.max(1, Math.round(seconds))}s`;
+  const totalSec = Math.max(1, Math.round(seconds));
+  if (totalSec < 60) {
+    return `${totalSec}s`;
   }
-  const totalSec = Math.round(seconds);
   const hours = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;

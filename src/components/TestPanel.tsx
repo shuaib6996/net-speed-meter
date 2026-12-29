@@ -20,6 +20,7 @@ interface TestPanelProps {
   selectedServerId: string;
   onSelectServer: (id: string) => void;
   displayUnit: SpeedUnit;
+  dataSaver?: boolean;
   stage: TestStage;
   isRunning: boolean;
   progress: SpeedTestProgress | null;
@@ -35,6 +36,7 @@ export const TestPanel: React.FC<TestPanelProps> = ({
   selectedServerId,
   onSelectServer,
   displayUnit,
+  dataSaver = false,
   stage,
   isRunning,
   progress,
@@ -50,12 +52,24 @@ export const TestPanel: React.FC<TestPanelProps> = ({
 
   const selectedServer =
     DEFAULT_SERVERS.find((s) => s.id === selectedServerId) || DEFAULT_SERVERS[0];
-  const approxDlMb = (
-    (selectedServer.downloadSizes || []).reduce((a, b) => a + b, 0) / 1_000_000
-  ).toFixed(1);
-  const approxUlMb = (
-    (selectedServer.uploadSizes || []).reduce((a, b) => a + b, 0) / 1_000_000
-  ).toFixed(1);
+  const basePingSamples = selectedServer.pingSamples ?? 10;
+  const effectivePingSamples = dataSaver ? Math.max(4, Math.round(basePingSamples * 0.6)) : basePingSamples;
+  const formatPayloadMb = (bytes: number) => {
+    const mb = bytes / 1_000_000;
+    return mb < 1 ? String(Number(mb.toFixed(2))) : mb.toFixed(1);
+  };
+  const approxDlMb = formatPayloadMb(
+    (dataSaver
+      ? [500_000, 1_000_000, 2_000_000]
+      : selectedServer.downloadSizes || []
+    ).reduce((a, b) => a + b, 0)
+  );
+  const approxUlMb = formatPayloadMb(
+    (dataSaver
+      ? [250_000, 500_000]
+      : selectedServer.uploadSizes || []
+    ).reduce((a, b) => a + b, 0)
+  );
 
   const formatMbps = (mbps: number) => {
     if (mbps <= 0) return { value: '0.0', unit: displayUnit };
@@ -336,7 +350,8 @@ export const TestPanel: React.FC<TestPanelProps> = ({
               ))}
             </div>
             <p className="profile-desc mono">
-              {selectedServer.pingSamples ?? 10} ping samples · {approxDlMb} MB download · {approxUlMb} MB upload
+              {effectivePingSamples} ping samples · {approxDlMb} MB download · {approxUlMb} MB upload
+              {dataSaver ? ' (Data Saver)' : ''}
             </p>
           </TiltCard>
         )}

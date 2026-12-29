@@ -126,6 +126,8 @@ let cachedGeo: {
   fetchedAt: number;
 } | null = null;
 
+let inFlightGeo: Promise<NetworkInfo> | null = null;
+
 export function invalidateGeoCache(): void {
   cachedGeo = null;
 }
@@ -148,42 +150,56 @@ export async function fetchNetworkInfo(forceRefresh: boolean = false): Promise<N
     };
   }
 
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 3500);
-  try {
-    const res = await fetch('https://ipapi.co/json/', {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const city = data.city || '';
-      const country = data.country_name || data.country || '';
-      const location = [city, country].filter(Boolean).join(', ') || 'Global';
-      cachedGeo = {
-        ispName: data.org || data.asn || 'Local ISP',
-        serverLocation: location,
-        externalIp: data.ip,
-        fetchedAt: Date.now(),
-      };
-      return {
-        connectionType,
-        signalStrength,
-        ispName: cachedGeo.ispName,
-        serverLocation: cachedGeo.serverLocation,
-        externalIp: cachedGeo.externalIp,
-      };
-    }
-  } catch {
-    // Graceful fallback when blocked or offline
-  } finally {
-    window.clearTimeout(timeoutId);
+  if (!forceRefresh && inFlightGeo) {
+    const res = await inFlightGeo;
+    return { ...res, connectionType: detectConnectionType(), signalStrength: detectSignalStrength() };
   }
 
-  return {
-    connectionType,
-    signalStrength,
-    ispName: 'Local Network',
-    serverLocation: 'Global CDN',
+  const runFetch = async (): Promise<NetworkInfo> => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch('https://ipapi.co/json/', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const city = data.city || '';
+        const country = data.country_name || data.country || '';
+        const location = [city, country].filter(Boolean).join(', ') || 'Global';
+        cachedGeo = {
+          ispName: data.org || data.asn || 'Local ISP',
+          serverLocation: location,
+          externalIp: data.ip,
+          fetchedAt: Date.now(),
+        };
+        return {
+          connectionType: detectConnectionType(),
+          signalStrength: detectSignalStrength(),
+          ispName: cachedGeo.ispName,
+          serverLocation: cachedGeo.serverLocation,
+          externalIp: cachedGeo.externalIp,
+        };
+      }
+    } catch {
+      // Graceful fallback when blocked or offline
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    return {
+      connectionType: detectConnectionType(),
+      signalStrength: detectSignalStrength(),
+      ispName: 'Local Network',
+      serverLocation: 'Global CDN',
+    };
   };
+
+  inFlightGeo = runFetch();
+  try {
+    return await inFlightGeo;
+  } finally {
+    inFlightGeo = null;
+  }
 }
